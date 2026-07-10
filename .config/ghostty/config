@@ -1,0 +1,13 @@
+theme = Solarized Dark Patched
+
+font-family = Monaco
+font-size = 14
+
+macos-option-as-alt = true
+window-save-state = always
+maximize = true
+term = xterm-256color
+
+keybind = shift+enter=text:\x1b\r
+keybind = home=text:\x01\x01
+keybind = end=text:\x05

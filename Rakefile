@@ -45,7 +45,7 @@ private
 
     # Explicitly track the Alacritty configuration directory so it gets linked into
     # ~/.config/alacritty while leaving the rest of ~/.config untouched.
-    files << '.config/alacritty'
+    files << '.config/ghostty'
 
     files + Dir['.oh-my-zsh/custom/plugins/*']
   end
