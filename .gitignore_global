@@ -33,3 +33,5 @@
 # Vagrant files #
 #########################
 .vagrant
+
+**/.claude/settings.local.json
