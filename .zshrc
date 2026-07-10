@@ -29,8 +29,10 @@ plugins=(
   git
   knife
   kubectl
+  mise
   mix
   npm
+  opentofu
   rails
   ssh-agent
   terraform
