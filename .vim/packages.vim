@@ -12,7 +12,7 @@ function! PackInit() abort
 
   " UI
   call minpac#add('itchyny/lightline.vim')
-  call minpac#add('altercation/vim-colors-solarized')
+  call minpac#add('lifepillar/vim-solarized8')
 
   " General enhancements
   call minpac#add('tpope/vim-abolish')

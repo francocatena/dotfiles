@@ -15,12 +15,16 @@ endif
 
 if has('spell')
   set spell
-  set spelllang=en_us
+  set spelllang=en
 endif
 
-set t_Co=256
+if has('termguicolors')
+  let &t_8f = "\<Esc>[38;2;%lu;%lu;%lum"
+  let &t_8b = "\<Esc>[48;2;%lu;%lu;%lum"
+  set termguicolors
+endif
 set background=dark
-silent! colorscheme solarized
+silent! colorscheme solarized8
 
 set ruler
 set cursorline
