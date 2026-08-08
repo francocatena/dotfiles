@@ -27,9 +27,7 @@ private
   def git_repos
     [
       '.dotfiles',
-      '.oh-my-zsh',
-      '.rbenv',
-      '.rbenv/plugins/ruby-build'
+      '.oh-my-zsh'
     ]
   end
 
@@ -43,9 +41,10 @@ private
     # clobbering the user's ~/.config folder. We'll manage specific sub-paths manually.
     files = Dir['.*'] - %w[. .. .git .gitignore .gitmodules .oh-my-zsh .config .claude]
 
-    # Explicitly track the Ghostty configuration directory so it gets linked into
-    # ~/.config/ghostty while leaving the rest of ~/.config untouched.
+    # Explicitly track some configuration directories so they get linked into
+    # ~/.config/* while leaving the rest of ~/.config untouched.
     files << '.config/ghostty'
+    files << '.config/mise'
 
     files + Dir['.oh-my-zsh/custom/plugins/*']
   end

@@ -16,7 +16,6 @@ zstyle ':omz:plugins:docker' legacy-completion yes
 
 plugins=(
   fcatena
-  rbenv
   archlinux
   aws
   brew
