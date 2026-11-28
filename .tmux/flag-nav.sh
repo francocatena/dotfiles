@@ -1,9 +1,10 @@
 #!/bin/sh
-# Jump to the next/prev flagged window (@flagged), wrapping around
+# Jump to the next/prev flagged window (@flagged, or marked by an agent with
+# @agent), wrapping around
 
 dir=${1:-next}
 current=$(tmux display-message -p '#{window_index}')
-flagged=$(tmux list-windows -F '#{window_index} #{@flagged}' | awk '$2 == 1 { print $1 }')
+flagged=$(tmux list-windows -F '#{window_index} #{||:#{@flagged},#{@agent}}' | awk '$2 == 1 { print $1 }')
 
 if [ -z "$flagged" ]; then
   tmux display-message 'No flagged windows'

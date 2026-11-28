@@ -45,6 +45,7 @@ private
     # ~/.config/* while leaving the rest of ~/.config untouched.
     files << '.config/ghostty'
     files << '.config/mise'
+    files << '.config/opencode/plugins/tmux-attention'
 
     files + Dir['.oh-my-zsh/custom/plugins/*']
   end
