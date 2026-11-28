@@ -1,0 +1,143 @@
+#!/bin/sh
+# Install or update these dot files. Prompts before anything destructive.
+#
+#   ./dotfiles install   oh-my-zsh, zsh as shell, submodules and links
+#   ./dotfiles update    pull everything and link whatever is new
+
+set -u
+
+cd "$(dirname "$0")" || exit 1
+
+# Top-level dot files that must not be linked into the home directory. The
+# whole of .config is skipped so ~/.config is left alone: the parts we manage
+# are listed in files().
+SKIPPED='. .. .git .gitignore .gitmodules .oh-my-zsh .config .claude'
+
+files() {
+  for file in .*; do
+    case " $SKIPPED " in
+      *" $file "*) ;;
+      *) echo "$file" ;;
+    esac
+  done
+
+  echo .config/ghostty
+  echo .config/mise
+  echo .config/opencode/plugins/tmux-attention
+
+  for file in .oh-my-zsh/custom/plugins/*; do
+    [ -e "$file" ] && echo "$file"
+  done
+}
+
+ask() {
+  printf '%s ' "$1"
+  read -r answer || answer=q
+  answer=$(printf '%s' "$answer" | tr '[:upper:]' '[:lower:]')
+}
+
+link_file() {
+  echo "linking ~/$1"
+  ln -s "$PWD/$1" "$HOME/$1"
+}
+
+replace_file() {
+  rm -rf "${HOME:?}/$1"
+  link_file "$1"
+}
+
+link_files() {
+  replace_all=false
+
+  # The list goes through a descriptor of its own so stdin stays free for the prompts
+  files > "${TMPDIR:-/tmp}/dotfiles.$$"
+  exec 3< "${TMPDIR:-/tmp}/dotfiles.$$"
+  rm -f "${TMPDIR:-/tmp}/dotfiles.$$"
+
+  while read -r file <&3; do
+    mkdir -p "$HOME/$(dirname "$file")"
+
+    if [ ! -e "$HOME/$file" ] && [ ! -L "$HOME/$file" ]; then
+      link_file "$file"
+    elif [ "$file" -ef "$HOME/$file" ]; then
+      echo "identical ~/$file"
+    elif $replace_all; then
+      replace_file "$file"
+    else
+      ask "overwrite ~/$file? [yNaq]"
+      case $answer in
+        a) replace_all=true; replace_file "$file" ;;
+        y) replace_file "$file" ;;
+        q) exit ;;
+        *) echo "skipping ~/$file" ;;
+      esac
+    fi
+  done
+
+  exec 3<&-
+}
+
+pull_submodules() {
+  git submodule update --init
+}
+
+update_submodules() {
+  git submodule foreach 'git pull origin master'
+}
+
+update_git_repo() {
+  [ -d "$HOME/$1/.git" ] || return 0
+
+  echo "Updating $1..."
+  (cd "$HOME/$1" && git pull)
+}
+
+switch_to_zsh() {
+  case ${SHELL:-} in
+    *zsh*) echo 'using zsh'; return ;;
+  esac
+
+  ask 'switch to zsh? (recommended) [yNq]'
+  case $answer in
+    y) echo 'switching to zsh'; chsh -s "$(command -v zsh)" ;;
+    q) exit ;;
+    *) echo 'skipping zsh' ;;
+  esac
+}
+
+install_oh_my_zsh() {
+  if [ -e "$HOME/.oh-my-zsh" ]; then
+    echo 'found ~/.oh-my-zsh'
+    return
+  fi
+
+  ask 'install oh-my-zsh? [yNq]'
+  case $answer in
+    y)
+      echo 'installing oh-my-zsh'
+      git clone https://github.com/ohmyzsh/ohmyzsh.git "$HOME/.oh-my-zsh"
+      ;;
+    q) exit ;;
+    *) echo 'skipping oh-my-zsh, you will need to change ~/.zshrc' ;;
+  esac
+}
+
+case ${1:-} in
+  install)
+    install_oh_my_zsh
+    switch_to_zsh
+    pull_submodules
+    link_files
+    ;;
+  update)
+    update_git_repo .dotfiles
+    update_git_repo .oh-my-zsh
+    pull_submodules
+    update_submodules
+    link_files
+    ;;
+  *)
+    echo "usage: $0 install|update" >&2
+    exit 1
+    ;;
+esac
