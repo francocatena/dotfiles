@@ -3,11 +3,11 @@ import { execFile } from "node:child_process"
 import { homedir } from "node:os"
 import { join } from "node:path"
 
-// Marks the tmux window OpenCode runs in when it wants attention; the status
-// line shows it. See ~/.tmux/agent-attention.sh for the states.
+// Tells tmux what OpenCode is doing in its window (working, waiting for you,
+// done); the status line shows it. See ~/.tmux/agent-attention.sh.
 const SCRIPT = join(homedir(), ".tmux", "agent-attention.sh")
 
-function mark(state: "blocked" | "done" | "clear") {
+function mark(state: "working" | "blocked" | "done" | "clear") {
   if (!process.env.TMUX_PANE) return
   execFile(SCRIPT, [state], { timeout: 5_000 }, () => {})
 }
@@ -23,7 +23,7 @@ export default Plugin.define({
     }
     const answer = (id: string) => {
       asks.delete(id)
-      if (asks.size === 0) mark("clear")
+      if (asks.size === 0) mark("working")
     }
     const isSubagent = (sessionID: string) => Boolean(context.data.session.get(sessionID)?.parentID)
     const finish = (sessionID: string) => {
@@ -37,13 +37,14 @@ export default Plugin.define({
       context.data.on("form.replied", (event) => answer(event.data.id)),
       context.data.on("form.cancelled", (event) => answer(event.data.id)),
       context.data.on("session.execution.started", (event) => {
-        if (asks.size === 0 && !isSubagent(event.data.sessionID)) mark("clear")
+        if (asks.size === 0 && !isSubagent(event.data.sessionID)) mark("working")
       }),
       context.data.on("session.execution.succeeded", (event) => finish(event.data.sessionID)),
       context.data.on("session.execution.failed", (event) => finish(event.data.sessionID)),
       // Interrupting it yourself is not news.
       context.data.on("session.execution.interrupted", (event) => {
         if (event.data.reason !== "user") finish(event.data.sessionID)
+        else if (!isSubagent(event.data.sessionID)) mark("clear")
       }),
     ]
 
