@@ -10,7 +10,7 @@ bak() { mv $1 $1.bak; }
 lcd() { cd $1; ls; }
 
 # Aliases
-alias dfu='cd ~/.dotfiles && rake update && cd -'
+alias dfu='~/.dotfiles/dotfiles update'
 alias lh='ls -lh'
 alias knife='chef exec knife'
 alias r='rails'
