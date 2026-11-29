@@ -146,8 +146,8 @@ plain() {
 left_plain=$(plain "$left")
 right_plain=$(plain "$right")
 width=$(tput cols 2>/dev/null || echo 120)
-# Claude Code indents the line and keeps a margin, so leave some room
-padding=$(( width - ${#left_plain} - ${#right_plain} - 6 ))
+# Claude Code always draws the line two columns in from each side
+padding=$(( width - ${#left_plain} - ${#right_plain} - 4 ))
 (( padding < 2 )) && padding=2
 
 printf '%s%*s%s\n' "$left" "$padding" '' "$right"
