@@ -25,7 +25,12 @@ files() {
 
   echo .config/ghostty
   echo .config/mise
+  # Not the whole of it: OpenCode keeps a service password there
+  echo .config/opencode/opencode.jsonc
+  echo .config/opencode/AGENTS.md
+  echo .config/opencode/cli.json
   echo .config/opencode/plugins/tmux-attention
+  echo .config/opencode/plugins/zai-quota
 
   # A second field links the file under another name
   echo claude/settings.json .claude/settings.json

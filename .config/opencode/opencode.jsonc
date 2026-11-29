@@ -1,0 +1,20 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  // Main driver
+  "model": "zai-coding-plan/glm-5.4",
+  "agents": {
+    // Subagents for well-delimited work
+    "general": {
+      "model": "zai-coding-plan/glm-5.3-flash#high",
+    },
+    "explore": {
+      "model": "zai-coding-plan/glm-5.3-flash#low",
+    },
+    // Hard tasks
+    "deep": {
+      "description": "Use for genuinely hard tasks: tricky debugging, subtle concurrency or correctness issues, complex architecture or algorithm design, and problems where previous attempts failed. Give it full context, since it starts fresh.",
+      "mode": "subagent",
+      "model": "zai-coding-plan/glm-5.4#max",
+    },
+  },
+}

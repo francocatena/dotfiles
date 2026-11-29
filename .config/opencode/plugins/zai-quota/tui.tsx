@@ -1,0 +1,296 @@
+import { Plugin } from "@opencode/plugin/tui"
+import { execFile } from "node:child_process"
+import { createSignal, For } from "solid-js"
+
+const API = "https://api.z.ai/api/monitor/usage"
+const REFRESH_MS = 30_000
+const BAR_WIDTH = 10
+const WARN_AT = 75
+const CRITICAL_AT = 90
+
+type Limit = {
+  type?: string
+  usage: number
+  currentValue: number
+  remaining: number
+  percentage: number
+  // Absent while the window is idle: it starts, and its clock with it, on the first use.
+  nextResetTime?: number
+}
+type Quota = { level: string; windows: [Limit, Limit] }
+type Model = { modelName: string; totalTokens: number }
+type Usage = { calls: number; tokens: number; models: Model[] }
+type Account = { active?: boolean; value?: { key?: string } }
+
+function run(command: string, args: string[]) {
+  return new Promise<string>((resolve, reject) =>
+    execFile(command, args, { timeout: 10_000 }, (error, stdout) => (error ? reject(error) : resolve(stdout))),
+  )
+}
+
+async function storedPlanKey(binary: string) {
+  const accounts: Account[] = JSON.parse(await run(binary, ["auth", "export", "zai-coding-plan"]))
+  const account = accounts.find((candidate) => candidate.active) ?? accounts[0]
+  return account?.value?.key
+}
+
+async function planKey() {
+  for (const binary of [process.execPath, "opencode"]) {
+    try {
+      const key = await storedPlanKey(binary)
+      if (key) return key
+    } catch {}
+  }
+  return process.env.ZAI_API_KEY
+}
+
+// The monitor API wants the key as a bare Authorization header, without "Bearer".
+async function request(key: string, path: string, query?: Record<string, string>) {
+  const url = new URL(API + path)
+  for (const [name, value] of Object.entries(query ?? {})) url.searchParams.set(name, value)
+  const response = await fetch(url, {
+    headers: { Authorization: key, "Accept-Language": "en-US,en" },
+    signal: AbortSignal.timeout(10_000),
+  })
+  if (!response.ok) throw new Error(`Z.ai answered HTTP ${response.status}`)
+  const body = await response.json()
+  if (!body.success) throw new Error("Z.ai returned no data")
+  return body.data
+}
+
+async function fetchQuota(key: string): Promise<Quota> {
+  const data = await request(key, "/quota/limit")
+  const credits = data.limits.filter((limit: Limit) => limit.type === "CREDIT_LIMIT")
+  const counted = (limit: Limit) => [limit.usage, limit.currentValue, limit.remaining, limit.percentage].every(Number.isFinite)
+  // The shorter window always has the smaller allowance, whatever order they come in.
+  const windows = (credits.length > 0 ? credits : data.limits).filter(counted).sort((a: Limit, b: Limit) => a.usage - b.usage)
+  if (windows.length < 2) throw new Error("Z.ai returned fewer than two windows")
+  return { level: data.level, windows: [windows[0], windows[1]] }
+}
+
+// The monitor API reads these timestamps as Asia/Shanghai wall-clock time, whatever this machine's zone is.
+const shanghaiClock = (time: number) => new Date(time + 8 * 3_600_000).toISOString().slice(0, 19).replace("T", " ")
+
+async function fetchUsage(key: string): Promise<Usage> {
+  const now = Date.now()
+  const data = await request(key, "/model-usage", {
+    startTime: shanghaiClock(now - 86_400_000),
+    endTime: shanghaiClock(now + 3_600_000),
+  })
+  const total = data.totalUsage ?? {}
+  return { calls: total.totalModelCallCount ?? 0, tokens: total.totalTokensUsage ?? 0, models: total.modelSummaryList ?? [] }
+}
+
+const explain = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+function createTracker(getKey: () => Promise<string | undefined>) {
+  const [quota, setQuota] = createSignal<Quota>()
+  const [usage, setUsage] = createSignal<Usage>()
+  const [error, setError] = createSignal<string>()
+  let key: Promise<string | undefined> | undefined
+  let lastQuotaFetch = 0
+  let quotaInFlight: Promise<void> | undefined
+  let usageInFlight: Promise<void> | undefined
+  let resetTimer: ReturnType<typeof setTimeout> | undefined
+
+  // An unresolved key is not kept, so connecting the plan later is picked up.
+  const token = async () => {
+    const value = await (key ??= getKey())
+    if (!value) key = undefined
+    return value
+  }
+
+  const loadQuota = async () => {
+    try {
+      const value = await token()
+      if (!value) throw new Error("OpenCode isn't connected to the Z.AI Coding Plan. Run /connect to add it.")
+      const next = await fetchQuota(value)
+      setQuota(next)
+      setError(undefined)
+      clearTimeout(resetTimer)
+      const resets = Math.min(...next.windows.map((limit) => limit.nextResetTime ?? Infinity))
+      const delay = Math.max(REFRESH_MS, resets - Date.now() + 5_000)
+      if (Number.isFinite(delay)) resetTimer = setTimeout(() => refreshQuota(true), delay)
+    } catch (cause) {
+      setError(explain(cause))
+    }
+  }
+
+  const loadUsage = async () => {
+    const value = await token()
+    if (!value) return
+    setUsage(await fetchUsage(value))
+  }
+
+  const refreshQuota = (force = false) => {
+    if (!force && Date.now() - lastQuotaFetch < REFRESH_MS) return quotaInFlight
+    lastQuotaFetch = Date.now()
+    return (quotaInFlight ??= loadQuota().finally(() => (quotaInFlight = undefined)))
+  }
+
+  const refreshUsage = () => (usageInFlight ??= loadUsage().finally(() => (usageInFlight = undefined)))
+
+  return {
+    quota,
+    usage,
+    error,
+    refreshQuota,
+    refreshUsage,
+    dispose: () => clearTimeout(resetTimer),
+  }
+}
+
+const grouped = (n: number) => n.toLocaleString("en-US")
+const compact = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}K` : String(n))
+
+function bar(percentage: number) {
+  const filled = Math.min(BAR_WIDTH, Math.max(0, Math.round((percentage / 100) * BAR_WIDTH)))
+  return "█".repeat(filled) + "░".repeat(BAR_WIDTH - filled)
+}
+
+function remaining(ms: number) {
+  const minutes = Math.max(0, Math.floor(ms / 60_000))
+  const days = Math.floor(minutes / 1_440)
+  const hours = Math.floor((minutes % 1_440) / 60)
+  return days > 0 ? `${days}d ${hours}h` : `${hours}h ${minutes % 60}m`
+}
+
+const clock = (time: number) => new Date(time).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
+const dayClock = (time: number) =>
+  new Date(time).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" })
+
+function countdown(ms: number) {
+  const minutes = Math.max(0, Math.ceil(ms / 60_000))
+  const hours = Math.floor(minutes / 60)
+  return minutes % 60 === 0 ? `${hours}h` : `${hours}h${minutes % 60}m`
+}
+
+// An idle window has no reset time yet: its five hours start on the first use.
+function timeLeft(limit: Limit, now: number) {
+  return limit.nextResetTime ? countdown(limit.nextResetTime - now) : "5h"
+}
+
+export default Plugin.define({
+  id: "zai-quota.cli",
+  setup(context) {
+    const tracker = createTracker(planKey)
+    const [now, setNow] = createSignal(Date.now())
+    const tick = setInterval(() => setNow(Date.now()), 20_000)
+    const muted = context.theme.text.muted
+    const tone = (percentage: number) => {
+      const feedback = context.theme.text.feedback
+      if (percentage >= CRITICAL_AT) return feedback.error.base
+      if (percentage >= WARN_AT) return feedback.warning.base
+      return muted
+    }
+
+    const footer = () => {
+      const current = tracker.quota()
+      if (!current) return null
+      const [short, long] = current.windows
+      return (
+        <text fg={tone(Math.max(short.percentage, long.percentage))}>
+          {`GLM 5h ${short.percentage}% used · ${timeLeft(short, now())} left · wk ${long.percentage}%`}
+        </text>
+      )
+    }
+    context.ui.slot({ append: "prompt.footer.status", render: footer })
+    context.ui.slot({ append: "home.footer.status", render: footer })
+
+    // Two short lines per window: the dialog is sixty columns wide, whatever the terminal's.
+    const windowRows = (label: string, limit: Limit) => {
+      const color = tone(limit.percentage)
+      const until = limit.nextResetTime ? limit.nextResetTime - Date.now() : undefined
+      const resets = until === undefined ? "5h after first use" : `${until > 86_400_000 ? dayClock(limit.nextResetTime) : clock(limit.nextResetTime)}, in ${remaining(until)}`
+      const share = `${limit.percentage}%`.padStart(4)
+      return (
+        <box flexDirection="column">
+          <box flexDirection="row">
+            <text fg={muted}>{label.padEnd(8)}</text>
+            <text>{`${grouped(limit.currentValue)} of ${grouped(limit.usage)} used`.padEnd(24)}</text>
+            <text fg={color}>{`${share} ${bar(limit.percentage)}`}</text>
+          </box>
+          <text fg={muted}>{`${" ".repeat(8)}${grouped(limit.remaining)} left · resets ${resets}`}</text>
+        </box>
+      )
+    }
+
+    const lastDay = (day: Usage | undefined) =>
+      day && (
+        <box flexDirection="column">
+          <text> </text>
+          <text>{`Last 24 hours: ${grouped(day.calls)} ${day.calls === 1 ? "call" : "calls"} · ${compact(day.tokens)} tokens`}</text>
+          <For each={day.models}>
+            {(model) => (
+              <box flexDirection="row">
+                <text fg={muted}>{model.modelName.padEnd(18)}</text>
+                <text>{compact(model.totalTokens)}</text>
+              </box>
+            )}
+          </For>
+        </box>
+      )
+
+    const dialog = () => {
+      const current = tracker.quota()
+      const title = ` Z.AI Coding Plan${current?.level ? ` · ${current.level[0].toUpperCase()}${current.level.slice(1)}` : ""} `
+      return (
+        <box border title={title} flexDirection="column" paddingLeft={1} paddingRight={2}>
+          {current ? (
+            <box flexDirection="column">
+              {windowRows("5-hour", current.windows[0])}
+              {windowRows("Week", current.windows[1])}
+            </box>
+          ) : (
+            <text fg={muted}>{tracker.error() ?? "Reading the plan quota…"}</text>
+          )}
+          {lastDay(tracker.usage())}
+        </box>
+      )
+    }
+
+    let whileOpen: ReturnType<typeof setInterval> | undefined
+    const refreshOpen = () => {
+      tracker.refreshQuota(true)
+      tracker.refreshUsage().catch(() => {})
+    }
+    const show = () => {
+      refreshOpen()
+      clearInterval(whileOpen)
+      whileOpen = setInterval(refreshOpen, REFRESH_MS)
+      context.ui.dialog.show(dialog, () => clearInterval(whileOpen))
+    }
+
+    context.keymap.layer(() => ({
+      mode: "global",
+      commands: [
+        {
+          id: "zai-quota.show",
+          title: "Z.AI plan quota",
+          description: "Credits left, reset times and the last day's usage",
+          palette: true,
+          slash: { name: "quota" },
+          run: show,
+        },
+      ],
+    }))
+
+    const afterTurn = () => tracker.refreshQuota()
+    const stops = [
+      context.data.on("session.step.ended", afterTurn),
+      context.data.on("session.execution.succeeded", afterTurn),
+      context.data.on("session.execution.failed", afterTurn),
+      context.data.on("session.execution.interrupted", afterTurn),
+    ]
+    const fallback = setInterval(() => tracker.refreshQuota(true), 5 * 60_000)
+    tracker.refreshQuota()
+
+    return () => {
+      stops.forEach((stop) => stop())
+      clearInterval(whileOpen)
+      clearInterval(fallback)
+      clearInterval(tick)
+      tracker.dispose()
+    }
+  },
+})
