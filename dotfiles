@@ -64,6 +64,11 @@ status() {
   printf '  %s%-9s%s %s\n' "$1" "$2" "$reset" "$3"
 }
 
+# home_status COLOR LABEL PATH, for a PATH under the home directory
+home_status() {
+  printf '  %s%-9s%s ~/%s\n' "$1" "$2" "$reset" "$3"
+}
+
 note() {
   printf '  %s%s%s\n' "$dim" "$1" "$reset"
 }
@@ -110,9 +115,9 @@ finish() {
 # link_file SOURCE TARGET LABEL
 link_file() {
   if ln -s "$PWD/$1" "$HOME/$2"; then
-    status "$green" "$3" "~/$2"
+    home_status "$green" "$3" "$2"
   else
-    status "$red" failed "~/$2"
+    home_status "$red" failed "$2"
     errors=$((errors + 1))
   fi
 }
@@ -148,7 +153,7 @@ link_files() {
         a) replace_all=true; replace_file "$file" "$target" ;;
         y) replace_file "$file" "$target" ;;
         q) finish 'Stopped' ;;
-        *) status "$yellow" skipped "~/$target" ;;
+        *) home_status "$yellow" skipped "$target" ;;
       esac
     fi
   done
@@ -201,7 +206,7 @@ install_oh_my_zsh() {
   case $answer in
     y)
       run git clone https://github.com/ohmyzsh/ohmyzsh.git "$HOME/.oh-my-zsh" &&
-        status "$green" installed '~/.oh-my-zsh'
+        home_status "$green" installed .oh-my-zsh
       ;;
     q) finish 'Stopped' ;;
     *) status "$yellow" skipped 'oh-my-zsh, you will need to change ~/.zshrc' ;;

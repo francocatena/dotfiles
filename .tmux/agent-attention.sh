@@ -84,8 +84,8 @@ case $state in
       fi
     elif [ "$current" = background ]; then
       # The last piece of background work is over
-      [ "$event" = SubagentStop ] && [ "$background" = 0 ] && announce done
-    elif [ -z "$current" ] || [ "$current" = done ]; then
+      [ "$event" = SubagentStop ] && [ "$background" = 0 ] && announce "done"
+    elif [ -z "$current" ] || [ "$current" = "done" ]; then
       # A subagent at work while the main agent is not
       [ "$event" = SubagentStop ] || mark background
     fi
@@ -103,7 +103,7 @@ case $state in
     if [ "${background:-0}" -gt 0 ]; then
       mark background
     else
-      announce done
+      announce "done"
     fi
     ;;
   clear)

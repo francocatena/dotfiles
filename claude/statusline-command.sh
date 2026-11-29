@@ -15,7 +15,7 @@ project_name=$(basename "$project_dir")
 if [[ "$current_dir" == "$project_dir" ]]; then
     rel_path="$project_name"
 elif [[ "$current_dir" == "$project_dir"/* ]]; then
-    rel_path="$project_name/${current_dir#$project_dir/}"
+    rel_path="$project_name/${current_dir#"$project_dir"/}"
 else
     rel_path=$(basename "$current_dir")
 fi
@@ -32,7 +32,7 @@ if git -C "$current_dir" rev-parse --git-dir > /dev/null 2>&1; then
         git_status="✓"
     fi
 
-    ahead_behind=$(git -C "$current_dir" --no-optional-locks rev-list --left-right --count HEAD...@{upstream} 2>/dev/null || echo "0	0")
+    ahead_behind=$(git -C "$current_dir" --no-optional-locks rev-list --left-right --count 'HEAD...@{upstream}' 2>/dev/null || echo "0	0")
     ahead=$(echo "$ahead_behind" | cut -f1)
     behind=$(echo "$ahead_behind" | cut -f2)
 
