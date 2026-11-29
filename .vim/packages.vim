@@ -36,9 +36,6 @@ function! PackInit() abort
   call minpac#add('nelstrom/vim-visual-star-search')
   call minpac#add('machakann/vim-highlightedyank')
 
-  " Copilot
-  call minpac#add('github/copilot.vim')
-
   " Elixir
   call minpac#add('elixir-editors/vim-elixir')
 
