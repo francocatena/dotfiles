@@ -53,9 +53,6 @@ function! PackInit() abort
   call minpac#add('maxmellon/vim-jsx-pretty')
   call minpac#add('cristianoliveira/vim-react-html-snippets')
 
-  " Rust
-  call minpac#add('rust-lang/rust.vim')
-
   " Typescript
   call minpac#add('leafgarland/typescript-vim')
 
@@ -65,9 +62,6 @@ function! PackInit() abort
 
   " Terraform
   call minpac#add('hashivim/vim-terraform')
-
-  " Solidity
-  call minpac#add('thesis/vim-solidity')
 
   " LSP
   call minpac#add('dense-analysis/ale')
