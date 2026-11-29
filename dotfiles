@@ -3,8 +3,30 @@
 #
 #   ./dotfiles install   oh-my-zsh, zsh as shell, submodules and links
 #   ./dotfiles update    pull everything and link whatever is new
+#
+# On a new box it also runs straight from GitHub, cloning itself first:
+#
+#   curl -fsSL https://raw.githubusercontent.com/francocatena/dotfiles/master/dotfiles | sh
 
 set -u
+
+# Piped into sh there is no repository around the script: clone it, then run
+# the copy in it, its questions answered from the terminal, not the pipe
+if [ ! -f "$0" ] || [ ! -d "$(dirname "$0")/.git" ]; then
+  repository=$HOME/.dotfiles
+
+  if [ ! -d "$repository/.git" ]; then
+    command -v git > /dev/null 2>&1 || { echo 'dotfiles: needs git' >&2; exit 1; }
+    git clone https://github.com/francocatena/dotfiles.git "$repository" || exit 1
+
+    # Cloned over HTTPS, which needs no key on a new box; followed over SSH,
+    # so pushing works once the box has one
+    git -C "$repository" remote set-url origin git@github.com:francocatena/dotfiles.git
+  fi
+
+  [ "$#" -gt 0 ] || set -- install
+  exec "$repository/dotfiles" "$@" < /dev/tty
+fi
 
 cd "$(dirname "$0")" || exit 1
 

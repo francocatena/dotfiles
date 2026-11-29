@@ -8,12 +8,11 @@ them =) For Linux and macOS, with zsh, tmux and git installed.
 ## Install
 
 ```console
-$ git clone https://github.com/francocatena/dotfiles ~/.dotfiles
-$ ~/.dotfiles/dotfiles install
+$ curl -fsSL https://raw.githubusercontent.com/francocatena/dotfiles/master/dotfiles | sh
 ```
 
-It asks before replacing anything ([see how](dotfiles)). Open a new terminal
-afterwards.
+It clones to `~/.dotfiles` and asks before replacing anything ([see
+how](dotfiles)). Open a new terminal afterwards.
 
 ## Update
 
