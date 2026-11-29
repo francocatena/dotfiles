@@ -18,7 +18,7 @@ alias rtm='rake test:models'
 alias rtc='rake test:controllers'
 alias rti='rake test:integration'
 alias tmuxconfig='vim ~/.tmux.conf'
-alias vimconfig='vim ~/.vimrc'
+alias vimconfig='vim ~/.vim/vimrc'
 alias zshconfig='vim ~/.zshrc'
 alias npm-exec='PATH=$(npm bin):$PATH'
 
