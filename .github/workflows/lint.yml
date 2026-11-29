@@ -1,0 +1,64 @@
+name: Lint
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: 3.x
+
+      - name: Setup
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq shellcheck tmux zsh
+          pip install --quiet vim-vint
+
+      - name: Shell
+        run: |
+          shellcheck -s sh dotfiles .tmux/*.sh
+          shellcheck claude/*.sh
+
+      # One file at a time: together, vint carries state from one file to the
+      # next and reports what is not there
+      - name: Vim
+        run: |
+          status=0
+          for file in .vim/vimrc .vim/packages.vim $(find .vim/settings .vim/after .vim/ftdetect -name '*.vim'); do
+            vint -s "$file" || status=1
+          done
+          exit $status
+
+      - name: Zsh
+        run: |
+          for file in .zshrc .zshenv .zprofile .oh-my-zsh/custom/plugins/*/*.zsh; do
+            zsh -n "$file"
+          done
+
+      - name: JSON
+        run: |
+          jq -e . claude/settings.json .config/opencode/cli.json > /dev/null
+          # JSONC: comments and trailing commas out, then plain JSON
+          python3 - .config/opencode/opencode.jsonc <<'PYTHON'
+          import json, re, sys
+          text = open(sys.argv[1]).read()
+          text = re.sub(r'^\s*//.*$', '', text, flags=re.M)
+          text = re.sub(r',(\s*[}\]])', r'\1', text)
+          json.loads(text)
+          PYTHON
+
+      - name: tmux
+        run: |
+          tmux -L ci -f /dev/null new-session -d
+          tmux -L ci source-file .tmux.conf
+          tmux -L ci kill-server
