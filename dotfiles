@@ -47,6 +47,10 @@ if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
   bold=$(printf '\033[1m') dim=$(printf '\033[2m') reset=$(printf '\033[0m')
   red=$(printf '\033[31m') green=$(printf '\033[32m')
   yellow=$(printf '\033[33m') blue=$(printf '\033[34m')
+
+  # Git sees its output going to a file (run() captures it), so it would drop
+  # its colors: keep them, for every git call, submodules' included
+  export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=color.ui GIT_CONFIG_VALUE_0=always
 else
   bold='' dim='' reset='' red='' green='' yellow='' blue=''
 fi
@@ -73,7 +77,10 @@ note() {
   printf '  %s%s%s\n' "$dim" "$1" "$reset"
 }
 
-# Run a command with its output indented and dimmed; failures are counted
+escape=$(printf '\033')
+
+# Run a command with its output indented, and dimmed unless it brings colors
+# of its own; failures are counted
 run() {
   if "$@" > "$scratch" 2>&1; then
     failed=false
@@ -83,7 +90,10 @@ run() {
   fi
 
   while IFS= read -r line; do
-    printf '    %s%s%s\n' "$dim" "$line" "$reset"
+    case $line in
+      *"$escape"*) printf '    %s%s\n' "$line" "$reset" ;;
+      *) printf '    %s%s%s\n' "$dim" "$line" "$reset" ;;
+    esac
   done < "$scratch"
 
   if $failed; then
