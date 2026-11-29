@@ -10,7 +10,9 @@ cd "$(dirname "$0")" || exit 1
 
 # Top-level dot files that must not be linked into the home directory. The
 # whole of .config is skipped so ~/.config is left alone: the parts we manage
-# are listed in files().
+# are listed in files(). Same for ~/.claude, which also holds history and
+# credentials: only some files are linked, from claude/ (a .claude/ here would
+# be this repository's own Claude Code settings, loaded twice when working on it).
 SKIPPED='. .. .git .gitignore .gitmodules .oh-my-zsh .config .claude'
 
 files() {
@@ -24,6 +26,10 @@ files() {
   echo .config/ghostty
   echo .config/mise
   echo .config/opencode/plugins/tmux-attention
+
+  # A second field links the file under another name
+  echo claude/settings.json .claude/settings.json
+  echo claude/statusline-command.sh .claude/statusline-command.sh
 
   for file in .oh-my-zsh/custom/plugins/*; do
     [ -e "$file" ] && echo "$file"
@@ -96,18 +102,19 @@ finish() {
 
 # Steps
 
+# link_file SOURCE TARGET LABEL
 link_file() {
-  if ln -s "$PWD/$1" "$HOME/$1"; then
-    status "$green" "$2" "~/$1"
+  if ln -s "$PWD/$1" "$HOME/$2"; then
+    status "$green" "$3" "~/$2"
   else
-    status "$red" failed "~/$1"
+    status "$red" failed "~/$2"
     errors=$((errors + 1))
   fi
 }
 
 replace_file() {
-  rm -rf "${HOME:?}/$1"
-  link_file "$1" replaced
+  rm -rf "${HOME:?}/$2"
+  link_file "$1" "$2" replaced
 }
 
 link_files() {
@@ -120,22 +127,23 @@ link_files() {
   files > "$scratch"
   exec 3< "$scratch"
 
-  while read -r file <&3; do
-    mkdir -p "$HOME/$(dirname "$file")"
+  while read -r file target <&3; do
+    target=${target:-$file}
+    mkdir -p "$HOME/$(dirname "$target")"
 
-    if [ ! -e "$HOME/$file" ] && [ ! -L "$HOME/$file" ]; then
-      link_file "$file" linked
-    elif [ "$file" -ef "$HOME/$file" ]; then
+    if [ ! -e "$HOME/$target" ] && [ ! -L "$HOME/$target" ]; then
+      link_file "$file" "$target" linked
+    elif [ "$file" -ef "$HOME/$target" ]; then
       identical=$((identical + 1))
     elif $replace_all; then
-      replace_file "$file"
+      replace_file "$file" "$target"
     else
-      ask "overwrite ~/$file? [yNaq]"
+      ask "overwrite ~/$target? [yNaq]"
       case $answer in
-        a) replace_all=true; replace_file "$file" ;;
-        y) replace_file "$file" ;;
+        a) replace_all=true; replace_file "$file" "$target" ;;
+        y) replace_file "$file" "$target" ;;
         q) finish 'Stopped' ;;
-        *) status "$yellow" skipped "~/$file" ;;
+        *) status "$yellow" skipped "~/$target" ;;
       esac
     fi
   done
