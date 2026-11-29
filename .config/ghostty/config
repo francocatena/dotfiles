@@ -1,11 +1,11 @@
 theme = iTerm2 Solarized Dark
 
-# Tall lowercase and distinct glyphs (Il1, O0). At 15pt capitals take about
-# 20 arcmin, the size ergonomics standards prefer for long reading. Thicken
+# Tall lowercase and distinct glyphs (Il1, O0). At 14pt capitals take about
+# 19 arcmin, close to the size ergonomics standards prefer. Thicken
 # makes up for light-on-dark text looking thin, and no ligatures, so what
 # shows is what is typed (brew install --cask font-jetbrains-mono)
 font-family = JetBrains Mono
-font-size = 15
+font-size = 14
 font-thicken = true
 font-feature = -calt
 font-feature = -liga
@@ -20,6 +20,9 @@ term = xterm-256color
 # and paint it like the nearest row, so the tmux status line reaches the bottom
 # with its text still centred
 window-padding-y = 0
+# Rows are 37px on a 2160px-high (4K) screen, leaving 14px over; at 36px
+# exactly 60 rows fit
+adjust-cell-height = -2%
 window-padding-balance = true
 window-padding-color = extend
 
