@@ -7,9 +7,12 @@
 #   agent-attention.sh done      agent finished its turn
 #   agent-attention.sh clear     nothing to show (idle)
 #
-# Add "hook" when called from a Claude Code hook: its JSON on stdin tells
-# whether the main agent or a subagent speaks. A block is only lifted by the
-# one that got blocked, so busy subagents do not hide a pending question.
+# Add "hook" when called from a Claude Code hook. Its JSON on stdin tells:
+#
+# - whether the main agent or a subagent speaks. A block is only lifted by the
+#   one that got blocked, so busy subagents do not hide a pending question
+# - whether background work goes on after the main agent finished, which is
+#   shown as a state of its own (background): you can talk to it meanwhile
 #
 # Relies on $TMUX_PANE and never fails.
 
@@ -18,11 +21,27 @@ command -v tmux >/dev/null 2>&1 || exit 0
 
 state=$1
 who=main
+event=
+background=
 
-# Without jq everything counts as the main agent
+# Without jq everything counts as the main agent, and nothing as background
 if [ "${2:-}" = hook ] && command -v jq >/dev/null 2>&1; then
-  subagent=$(jq -r '.agent_id // empty' 2>/dev/null)
+  payload=$(cat)
+
+  subagent=$(printf '%s' "$payload" | jq -r '.agent_id // empty' 2>/dev/null)
   [ -n "$subagent" ] && who=$subagent
+
+  event=$(printf '%s' "$payload" | jq -r '.hook_event_name // empty' 2>/dev/null)
+
+  # Background tasks still going, leaving out the subagent that speaks (it is
+  # about to stop). Empty when the hook does not say
+  background=$(printf '%s' "$payload" | jq -r --arg self "$who" '
+    if (.background_tasks | type) == "array" then
+      [.background_tasks[]
+        | select(.id != $self)
+        | select((.status // "running") | test("complete|done|fail|kill|stop|cancel"; "i") | not)]
+      | length
+    else empty end' 2>/dev/null)
 fi
 
 option() {
@@ -45,29 +64,47 @@ announce() {
   if [ "$watching" = 1 ]; then unmark; else mark "$1"; fi
 }
 
+current=$(option @agent)
 blocker=
-[ "$(option @agent)" = blocked ] && blocker=$(option @agent-blocker)
+[ "$current" = blocked ] && blocker=$(option @agent-blocker)
 
 case $state in
   working)
     if [ "$who" = main ]; then
       # A blocked subagent still needs you, whatever the main agent does
       [ -n "$blocker" ] && [ "$blocker" != main ] && exit 0
-    else
-      # Subagents only speak up to lift their own block
-      [ "$blocker" = "$who" ] || exit 0
-    fi
 
-    mark working
+      mark working
+    elif [ "$blocker" = "$who" ]; then
+      # Its own block is lifted: back to what was going on before
+      if [ "$(option @agent-before)" = background ]; then
+        mark background
+      else
+        mark working
+      fi
+    elif [ "$current" = background ]; then
+      # The last piece of background work is over
+      [ "$event" = SubagentStop ] && [ "$background" = 0 ] && announce done
+    elif [ -z "$current" ] || [ "$current" = done ]; then
+      # A subagent at work while the main agent is not
+      [ "$event" = SubagentStop ] || mark background
+    fi
     ;;
   blocked)
+    [ "$current" = blocked ] ||
+      tmux set-option -w -t "$TMUX_PANE" @agent-before "$current" 2>/dev/null
     tmux set-option -w -t "$TMUX_PANE" @agent-blocker "$who" 2>/dev/null
+
     announce blocked
     ;;
   done)
     [ -n "$blocker" ] && [ "$blocker" != main ] && exit 0
 
-    announce done
+    if [ "${background:-0}" -gt 0 ]; then
+      mark background
+    else
+      announce done
+    fi
     ;;
   clear)
     unmark
