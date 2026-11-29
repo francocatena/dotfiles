@@ -1,4 +1,8 @@
-set nocompatible
+" Before anything else, so every script is read as UTF-8
+set encoding=utf-8
+setglobal fileencoding=utf-8
+set fileencodings=ucs-bom,utf-8,latin1
+set nobomb
 
 filetype plugin indent on
 

@@ -1,3 +1,5 @@
+scriptencoding utf-8
+
 let g:lightline = {
       \ 'colorscheme': 'solarized',
       \ 'active': {
@@ -12,7 +14,7 @@ let g:lightline = {
       \ }
 
 function! ModifiedStatus()
-  if &filetype == 'help'
+  if &filetype ==# 'help'
     return ''
   elseif &modified
     return '+'
@@ -24,7 +26,7 @@ function! ModifiedStatus()
 endfunction
 
 function! ReadonlyStatus()
-  if &filetype == 'help'
+  if &filetype ==# 'help'
     return ''
   elseif &readonly
     return '⭤'
@@ -38,7 +40,7 @@ function! FugitiveStatus()
 endfunction
 
 function! FilenameStatus()
-  return ('' != ReadonlyStatus() ? ReadonlyStatus() . ' ' : '') .
-       \ ('' != expand('%:P') ? expand('%:P') : '[No Name]') .
-       \ ('' != ModifiedStatus() ? ' ' . ModifiedStatus() : '')
+  return ('' !=# ReadonlyStatus() ? ReadonlyStatus() . ' ' : '') .
+       \ ('' !=# expand('%:~:.') ? expand('%:~:.') : '[No Name]') .
+       \ ('' !=# ModifiedStatus() ? ' ' . ModifiedStatus() : '')
 endfunction

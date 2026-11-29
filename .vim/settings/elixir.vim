@@ -1,6 +1,7 @@
-if has('autocmd')
-  autocmd Filetype elixir setlocal formatprg=mix\ format\ -
-endif
+augroup elixir_settings
+  autocmd!
+  autocmd FileType elixir setlocal formatprg=mix\ format\ -
 
-" TODO: check if this is still needed once in a while
-au BufRead,BufNewFile *.eex,*.heex,*.leex,*.sface,*.lexs set filetype=eelixir
+  " TODO: check if this is still needed once in a while
+  autocmd BufRead,BufNewFile *.eex,*.heex,*.leex,*.sface,*.lexs set filetype=eelixir
+augroup END

@@ -1,3 +1,6 @@
 set autoread
 
-autocmd FocusGained,BufEnter * :silent! !
+augroup refresh_settings
+  autocmd!
+  autocmd FocusGained,BufEnter * :silent! !
+augroup END
