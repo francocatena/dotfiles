@@ -6,8 +6,6 @@ COMPLETION_WAITING_DOTS='true'
 DISABLE_AUTO_UPDATE='true'
 DISABLE_UNTRACKED_FILES_DIRTY='true'
 
-UNBUNDLED_COMMANDS=(knife)
-
 [[ `tput colors` == '256' ]] || TERM=screen-256color
 ZSH_TMUX_AUTOSTART='true'
 

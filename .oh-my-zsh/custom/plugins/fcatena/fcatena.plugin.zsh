@@ -12,7 +12,6 @@ lcd() { cd $1; ls; }
 # Aliases
 alias dfu='~/.dotfiles/dotfiles update'
 alias lh='ls -lh'
-alias knife='chef exec knife'
 alias r='rails'
 alias rtm='rake test:models'
 alias rtc='rake test:controllers'
@@ -20,7 +19,6 @@ alias rti='rake test:integration'
 alias tmuxconfig='vim ~/.tmux.conf'
 alias vimconfig='vim ~/.vim/vimrc'
 alias zshconfig='vim ~/.zshrc'
-alias npm-exec='PATH=$(npm bin):$PATH'
 
 # OS specific stuff
 if [[ $(uname) == 'Linux' ]] ; then
@@ -29,7 +27,6 @@ if [[ $(uname) == 'Linux' ]] ; then
   alias ccopy='xsel -b'
   alias cpaste='xsel -b -o'
 elif [[ $(uname) == 'Darwin' ]]; then
-  export PATH="/usr/local/bin:/opt/homebrew/opt/openssl@1.1/bin:$PATH"
   export GPG_TTY=$(tty)
 
   alias ccopy='pbcopy'
