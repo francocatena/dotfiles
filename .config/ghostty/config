@@ -9,5 +9,3 @@ maximize = true
 term = xterm-256color
 
 keybind = shift+enter=text:\x1b\r
-keybind = home=text:\x01\x01
-keybind = end=text:\x05
