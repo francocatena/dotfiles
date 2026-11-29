@@ -30,37 +30,103 @@ files() {
   done
 }
 
+# Output: colors only on a terminal, and never with NO_COLOR set
+
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
+  bold=$(printf '\033[1m') dim=$(printf '\033[2m') reset=$(printf '\033[0m')
+  red=$(printf '\033[31m') green=$(printf '\033[32m')
+  yellow=$(printf '\033[33m') blue=$(printf '\033[34m')
+else
+  bold='' dim='' reset='' red='' green='' yellow='' blue=''
+fi
+
+errors=0
+scratch=${TMPDIR:-/tmp}/dotfiles.$$
+trap 'rm -f "$scratch"' EXIT
+
+section() {
+  printf '\n%s==>%s %s%s%s\n' "$blue" "$reset" "$bold" "$1" "$reset"
+}
+
+# status COLOR LABEL TEXT
+status() {
+  printf '  %s%-9s%s %s\n' "$1" "$2" "$reset" "$3"
+}
+
+note() {
+  printf '  %s%s%s\n' "$dim" "$1" "$reset"
+}
+
+# Run a command with its output indented and dimmed; failures are counted
+run() {
+  if "$@" > "$scratch" 2>&1; then
+    failed=false
+  else
+    failed=true
+    errors=$((errors + 1))
+  fi
+
+  while IFS= read -r line; do
+    printf '    %s%s%s\n' "$dim" "$line" "$reset"
+  done < "$scratch"
+
+  if $failed; then
+    status "$red" failed "$*"
+    return 1
+  fi
+}
+
 ask() {
-  printf '%s ' "$1"
-  read -r answer || answer=q
+  printf '  %s?%s %s ' "$yellow" "$reset" "$1"
+  read -r answer || { answer=q; echo; }
   answer=$(printf '%s' "$answer" | tr '[:upper:]' '[:lower:]')
 }
 
+finish() {
+  echo
+
+  if [ "$errors" -gt 0 ]; then
+    printf '%s✗%s Finished with %s error(s)\n' "$red" "$reset" "$errors"
+    exit 1
+  fi
+
+  printf '%s✓%s %s\n' "$green" "$reset" "${1:-Done}"
+  exit 0
+}
+
+# Steps
+
 link_file() {
-  echo "linking ~/$1"
-  ln -s "$PWD/$1" "$HOME/$1"
+  if ln -s "$PWD/$1" "$HOME/$1"; then
+    status "$green" "$2" "~/$1"
+  else
+    status "$red" failed "~/$1"
+    errors=$((errors + 1))
+  fi
 }
 
 replace_file() {
   rm -rf "${HOME:?}/$1"
-  link_file "$1"
+  link_file "$1" replaced
 }
 
 link_files() {
+  section 'Linking'
+
   replace_all=false
+  identical=0
 
   # The list goes through a descriptor of its own so stdin stays free for the prompts
-  files > "${TMPDIR:-/tmp}/dotfiles.$$"
-  exec 3< "${TMPDIR:-/tmp}/dotfiles.$$"
-  rm -f "${TMPDIR:-/tmp}/dotfiles.$$"
+  files > "$scratch"
+  exec 3< "$scratch"
 
   while read -r file <&3; do
     mkdir -p "$HOME/$(dirname "$file")"
 
     if [ ! -e "$HOME/$file" ] && [ ! -L "$HOME/$file" ]; then
-      link_file "$file"
+      link_file "$file" linked
     elif [ "$file" -ef "$HOME/$file" ]; then
-      echo "identical ~/$file"
+      identical=$((identical + 1))
     elif $replace_all; then
       replace_file "$file"
     else
@@ -68,57 +134,64 @@ link_files() {
       case $answer in
         a) replace_all=true; replace_file "$file" ;;
         y) replace_file "$file" ;;
-        q) exit ;;
-        *) echo "skipping ~/$file" ;;
+        q) finish 'Stopped' ;;
+        *) status "$yellow" skipped "~/$file" ;;
       esac
     fi
   done
 
   exec 3<&-
+
+  [ "$identical" -gt 0 ] && note "$identical already linked"
 }
 
 pull_submodules() {
-  git submodule update --init
+  section 'Submodules'
+  run git submodule update --init
 }
 
 update_submodules() {
-  git submodule foreach 'git pull origin master'
+  run git submodule foreach 'git pull origin master'
 }
 
 update_git_repo() {
   [ -d "$HOME/$1/.git" ] || return 0
 
-  echo "Updating $1..."
-  (cd "$HOME/$1" && git pull)
+  section "Updating ~/$1"
+  run git -C "$HOME/$1" pull
 }
 
 switch_to_zsh() {
+  section 'Shell'
+
   case ${SHELL:-} in
-    *zsh*) echo 'using zsh'; return ;;
+    *zsh*) note 'already using zsh'; return ;;
   esac
 
   ask 'switch to zsh? (recommended) [yNq]'
   case $answer in
-    y) echo 'switching to zsh'; chsh -s "$(command -v zsh)" ;;
-    q) exit ;;
-    *) echo 'skipping zsh' ;;
+    y) chsh -s "$(command -v zsh)" && status "$green" switched 'zsh is your shell now' ;;
+    q) finish 'Stopped' ;;
+    *) status "$yellow" skipped 'zsh' ;;
   esac
 }
 
 install_oh_my_zsh() {
+  section 'oh-my-zsh'
+
   if [ -e "$HOME/.oh-my-zsh" ]; then
-    echo 'found ~/.oh-my-zsh'
+    note 'found ~/.oh-my-zsh'
     return
   fi
 
   ask 'install oh-my-zsh? [yNq]'
   case $answer in
     y)
-      echo 'installing oh-my-zsh'
-      git clone https://github.com/ohmyzsh/ohmyzsh.git "$HOME/.oh-my-zsh"
+      run git clone https://github.com/ohmyzsh/ohmyzsh.git "$HOME/.oh-my-zsh" &&
+        status "$green" installed '~/.oh-my-zsh'
       ;;
-    q) exit ;;
-    *) echo 'skipping oh-my-zsh, you will need to change ~/.zshrc' ;;
+    q) finish 'Stopped' ;;
+    *) status "$yellow" skipped 'oh-my-zsh, you will need to change ~/.zshrc' ;;
   esac
 }
 
@@ -128,6 +201,7 @@ case ${1:-} in
     switch_to_zsh
     pull_submodules
     link_files
+    finish 'Installed, open a new terminal to see the effects'
     ;;
   update)
     update_git_repo .dotfiles
@@ -135,9 +209,10 @@ case ${1:-} in
     pull_submodules
     update_submodules
     link_files
+    finish 'Up to date'
     ;;
   *)
-    echo "usage: $0 install|update" >&2
+    printf 'usage: %s install|update\n' "$0" >&2
     exit 1
     ;;
 esac
