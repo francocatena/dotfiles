@@ -8,4 +8,15 @@ window-save-state = always
 maximize = true
 term = xterm-256color
 
+# The window rarely fits a whole number of rows, so a strip is left below the
+# last one. Drop the fixed padding, split what is left between top and bottom,
+# and paint it like the nearest row, so the tmux status line reaches the bottom
+# with its text still centred
+window-padding-y = 0
+# Monaco 14 rows are 37px on a 2160px-high (4K) screen, leaving 14px over;
+# at 36px exactly 60 rows fit
+adjust-cell-height = -2%
+window-padding-balance = true
+window-padding-color = extend
+
 keybind = shift+enter=text:\x1b\r
