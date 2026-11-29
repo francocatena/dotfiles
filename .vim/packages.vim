@@ -59,9 +59,6 @@ function! PackInit() abort
   " Typescript
   call minpac#add('leafgarland/typescript-vim')
 
-  " Jsonnet
-  call minpac#add('google/vim-jsonnet')
-
   " Working with GitHubGist
   call minpac#add('mattn/webapi-vim')
   call minpac#add('mattn/gist-vim')
