@@ -18,11 +18,20 @@ if has('spell')
   set spelllang=en
 endif
 
-if has('termguicolors')
-  let &t_8f = "\<Esc>[38;2;%lu;%lu;%lum"
-  let &t_8b = "\<Esc>[48;2;%lu;%lu;%lum"
-  set termguicolors
-endif
+" Paint with the terminal's own 16 colours (its Solarized theme) instead of
+" solarized8's exact ones, so Vim matches the terminal around it. Its
+" background stays the terminal's too: most Solarized terminal themes turn
+" colour 8, Solarized's background, into a visible grey
+let g:solarized_use16 = 1
+let g:solarized_termtrans = 1
+
+" For the same reason the selection, drawn with colour 8, would show grey on
+" grey: draw it on the terminal's background instead, as Solarized means to
+augroup solarized_terminal
+  autocmd!
+  autocmd ColorScheme solarized8 highlight Visual cterm=reverse ctermfg=10 ctermbg=NONE
+augroup END
+
 set background=dark
 silent! colorscheme solarized8
 
