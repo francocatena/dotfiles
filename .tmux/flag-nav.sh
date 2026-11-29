@@ -1,23 +1,36 @@
 #!/bin/sh
-# Jump to the next/prev flagged window (@flagged, or one where an agent wants
-# attention, see @agent), wrapping around
+# Jump to the next/prev window of a kind, wrapping around.
+#
+#   flag-nav.sh next|prev [flagged|blocked|done|working]
+#
+# flagged are the ones marked by hand (@flagged); the rest are agent states
+# (@agent). Without a kind: every window that wants you, which is flagged,
+# blocked or done.
 
 dir=${1:-next}
-current=$(tmux display-message -p '#{window_index}')
-flagged=$(tmux list-windows -F '#{window_index} #{||:#{@flagged},#{&&:#{@agent},#{!=:#{@agent},working}}}' | awk '$2 == 1 { print $1 }')
+kind=${2:-}
 
-if [ -z "$flagged" ]; then
-  tmux display-message 'No flagged windows'
+case $kind in
+  flagged) wanted='#{@flagged}' ;;
+  blocked|done|working) wanted="#{==:#{@agent},$kind}" ;;
+  *) wanted='#{||:#{@flagged},#{&&:#{@agent},#{!=:#{@agent},working}}}' ;;
+esac
+
+current=$(tmux display-message -p '#{window_index}')
+found=$(tmux list-windows -F "#{window_index} $wanted" | awk '$2 == 1 { print $1 }')
+
+if [ -z "$found" ]; then
+  tmux display-message "No ${kind:-flagged} windows"
   exit 0
 fi
 
 if [ "$dir" = prev ]; then
-  flagged=$(echo "$flagged" | sort -rn)
-  target=$(echo "$flagged" | awk -v c="$current" '$1 < c { print; exit }')
+  found=$(echo "$found" | sort -rn)
+  target=$(echo "$found" | awk -v c="$current" '$1 < c { print; exit }')
 else
-  target=$(echo "$flagged" | awk -v c="$current" '$1 > c { print; exit }')
+  target=$(echo "$found" | awk -v c="$current" '$1 > c { print; exit }')
 fi
 
-[ -z "$target" ] && target=$(echo "$flagged" | head -1)
+[ -z "$target" ] && target=$(echo "$found" | head -1)
 
 tmux select-window -t ":$target"
