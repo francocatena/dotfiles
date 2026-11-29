@@ -26,7 +26,6 @@ plugins=(
   gcloud
   gem
   git
-  knife
   kubectl
   mise
   mix
@@ -37,7 +36,6 @@ plugins=(
   terraform
   timer
   tmux
-  vagrant
   yarn
   zsh-autosuggestions
 )
