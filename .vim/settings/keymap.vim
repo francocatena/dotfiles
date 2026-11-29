@@ -36,9 +36,6 @@ map <Leader>es :split %%
 map <Leader>ev :vsplit %%
 map <Leader>et :tabedit %%
 
-" CTags shorcuts
-nnoremap <Right> <C-]>
-
 " Make Y consistent with C and D.  See :help Y.
 nnoremap Y y$
 
