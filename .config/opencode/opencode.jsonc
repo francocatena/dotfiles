@@ -1,20 +1,26 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  // Main driver
+  // The main agent plans, reviews and does the hard parts; the routine work
+  // goes to the subagents below (see "Delegation" in AGENTS.md)
   "model": "zai-coding-plan/glm-5.4",
+  // Titles and summaries
+  "small_model": "zai-coding-plan/glm-5.3-flash",
   "agents": {
-    // Subagents for well-delimited work
-    "general": {
-      "model": "zai-coding-plan/glm-5.3-flash#high",
+    // Context compaction, where a good summary still matters, and the session
+    // summaries
+    "compaction": {
+      "model": "zai-coding-plan/glm-5.3",
+    },
+    "summary": {
+      "model": "zai-coding-plan/glm-5.3-flash",
     },
     "explore": {
+      "description": "Searching and reading: finding files, symbols, usages and how something works across the codebase. Returns a summary, not file dumps.",
       "model": "zai-coding-plan/glm-5.3-flash#low",
     },
-    // Hard tasks
-    "deep": {
-      "description": "Use for genuinely hard tasks: tricky debugging, subtle concurrency or correctness issues, complex architecture or algorithm design, and problems where previous attempts failed. Give it full context, since it starts fresh.",
-      "mode": "subagent",
-      "model": "zai-coding-plan/glm-5.4#max",
+    "general": {
+      "description": "Routine, well-specified work: mechanical edits across files, following an established pattern, writing tests for code that exists, running tests, linters and builds and fixing what they report.",
+      "model": "zai-coding-plan/glm-5.3-flash#high",
     },
   },
 }

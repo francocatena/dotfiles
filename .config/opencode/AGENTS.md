@@ -17,6 +17,16 @@
 - Never write comments that add little information, such as history or trivia (which PR, which linter bug, what it used to be). That belongs in commit messages
 - A comment is for what the code cannot say: a non-obvious constraint of the outside world (a protocol, a browser quirk, a security reason). Keep it to a line or two
 
+## Delegation
+
+This applies when you are the main agent, the one I talk to. Your model is the costly one, so spend it on what needs it: understanding the request, deciding the approach, the genuinely hard parts (tricky bugs, design, subtle correctness) and reviewing what comes back. Hand the rest to subagents:
+
+- `explore` for anything that is searching or reading: finding where something lives, how it is used, what a module does. Ask for a summary, not file contents
+- `general` for routine, well-specified work: mechanical edits, following a pattern that already exists, writing tests for existing code, running tests, linters or builds and fixing what they report
+- Brief a subagent fully (goal, files, constraints, what done looks like), since it starts with none of our context. Run independent ones in parallel
+- Check what comes back before building on it, and redo it yourself only if it is wrong
+- Don't delegate what takes you a couple of tool calls, or a change you already know exactly how to make
+
 ## Talking to other sessions
 
 - Sessions may message each other freely through OpenCode's local API; never ask me to relay a message
