@@ -148,26 +148,18 @@ function bar(percentage: number) {
   return "█".repeat(filled) + "░".repeat(BAR_WIDTH - filled)
 }
 
-function remaining(ms: number) {
-  const minutes = Math.max(0, Math.floor(ms / 60_000))
-  const days = Math.floor(minutes / 1_440)
-  const hours = Math.floor((minutes % 1_440) / 60)
-  return days > 0 ? `${days}d ${hours}h` : `${hours}h ${minutes % 60}m`
-}
-
 const clock = (time: number) => new Date(time).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
 const dayClock = (time: number) =>
   new Date(time).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" })
 
-function countdown(ms: number) {
+function span(ms: number) {
   const minutes = Math.max(0, Math.ceil(ms / 60_000))
-  const hours = Math.floor(minutes / 60)
-  return minutes % 60 === 0 ? `${hours}h` : `${hours}h${minutes % 60}m`
-}
-
-// An idle window has no reset time yet: its five hours start on the first use.
-function timeLeft(limit: Limit, now: number) {
-  return limit.nextResetTime ? countdown(limit.nextResetTime - now) : "5h"
+  const days = Math.floor(minutes / 1_440)
+  const hours = Math.floor((minutes % 1_440) / 60)
+  const mins = minutes % 60
+  if (days > 0) return `${days}d${hours > 0 ? `${hours}h` : ""}`
+  if (hours > 0) return `${hours}h${mins > 0 ? `${mins}m` : ""}`
+  return `${mins}m`
 }
 
 export default Plugin.define({
@@ -188,9 +180,13 @@ export default Plugin.define({
       const current = tracker.quota()
       if (!current) return null
       const [short, long] = current.windows
+      const at = now()
+      // An idle 5-hour window has no reset time yet: its five hours start on the first use.
+      const hours = short.nextResetTime ? span(short.nextResetTime - at) : "5h"
+      const days = long.nextResetTime ? ` (${span(long.nextResetTime - at)})` : ""
       return (
         <text fg={tone(Math.max(short.percentage, long.percentage))}>
-          {`GLM 5h ${short.percentage}% used · ${timeLeft(short, now())} left · wk ${long.percentage}%`}
+          {`GLM 5h ${short.percentage}% (${hours}) · wk ${long.percentage}%${days}`}
         </text>
       )
     }
@@ -201,7 +197,7 @@ export default Plugin.define({
     const windowRows = (label: string, limit: Limit) => {
       const color = tone(limit.percentage)
       const until = limit.nextResetTime ? limit.nextResetTime - Date.now() : undefined
-      const resets = until === undefined ? "5h after first use" : `${until > 86_400_000 ? dayClock(limit.nextResetTime) : clock(limit.nextResetTime)}, in ${remaining(until)}`
+      const resets = until === undefined ? "5h after first use" : `${until > 86_400_000 ? dayClock(limit.nextResetTime) : clock(limit.nextResetTime)}, in ${span(until)}`
       const share = `${limit.percentage}%`.padStart(4)
       return (
         <box flexDirection="column">
