@@ -36,7 +36,7 @@ set cursorline
 if exists('+relativenumber') && exists('+number')
   set relativenumber
   set number
-end
+endif
 
 " Do not show splash screen
 set shortmess+=I
@@ -60,9 +60,14 @@ set ttyfast
 
 set showcmd
 
-" Highlight trailing whitespace
-highlight ExtraWhitespace ctermbg=red guibg=red
-match ExtraWhitespace /\s\+$/
+" Highlight trailing whitespace in Solarized red, in every window. Set again
+" with each colour scheme load, which clears it (as cobl/cobd do)
+augroup extra_whitespace
+  autocmd!
+  autocmd ColorScheme * highlight ExtraWhitespace ctermbg=1 guibg=#dc322f
+  autocmd VimEnter,WinNew * call matchadd('ExtraWhitespace', '\s\+$')
+augroup END
+highlight ExtraWhitespace ctermbg=1 guibg=#dc322f
 
 " Status line
 set showtabline=2
