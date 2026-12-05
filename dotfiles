@@ -57,6 +57,7 @@ files() {
   # A second field links the file under another name
   echo claude/settings.json .claude/settings.json
   echo claude/statusline-command.sh .claude/statusline-command.sh
+  echo claude/zai-agents.json .claude/zai-agents.json
 
   for file in .oh-my-zsh/custom/plugins/*; do
     [ -e "$file" ] && echo "$file"
