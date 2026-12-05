@@ -2,9 +2,11 @@
 # Claude Code status line, in Solarized colours like tmux and Vim:
 #
 #   dotfiles › .tmux  ⎇ master +1 ~2 ?1 ↑1      Opus 5.5 · Concise  ━━━━━━━━━━ 15%  7d 9%
+#   dotfiles › .tmux  ⎇ master +1 ~2 ?1 ↑1   glm-5.4[1m] · Concise  ━━━━━━━━━━ 15%  Z.ai 5h 12%  7d 30%
 #
 # Left the folder and git state, right the model, the context used and the
-# weekly limit used. Claude Code sends the session as JSON on stdin.
+# weekly limit used, or on Z.ai its 5-hour and weekly plan windows. Claude Code
+# sends the session as JSON on stdin.
 
 # Character counts below must see ━ as one character, not three bytes
 export LC_ALL=en_US.UTF-8
@@ -127,6 +129,51 @@ if [[ -n $weekly_used ]]; then
   right+="  ${base01}7d $(level "$weekly")${weekly}%${reset}"
 fi
 
+# Z.ai plan usage, its 5-hour and weekly windows. Z.ai sends no limits with its
+# responses, so they come from its usage monitor, too slow to wait for on every
+# render: a background fetch refreshes a cache at most every five minutes, and
+# up to an hour old, the cache is shown. Its line: when a fetch was last
+# attempted, when usage last arrived, the two percentages
+zai_store() {
+  printf '%s %s %s %s\n' "$@" > "$zai_cache.$$" && mv -f "$zai_cache.$$" "$zai_cache"
+}
+
+zai_refresh() {
+  windows=$(curl -sS --max-time 10 -H "Authorization: $ZAI_API_KEY" -H "Accept-Language: en-US,en" \
+    https://api.z.ai/api/monitor/usage/quota/limit |
+    jq -r 'select(.success) | .data.limits as $all
+      | ($all | map(select(.type == "CREDIT_LIMIT"))) as $credits
+      | (if ($credits | length) > 0 then $credits else $all end)
+      | map(select([.usage, .currentValue, .remaining, .percentage] | all(type == "number")))
+      | sort_by(.usage) | select(length >= 2) | "\(.[0].percentage) \(.[1].percentage)"')
+
+  [[ $windows =~ ^[0-9.]+[[:space:]][0-9.]+$ ]] || return
+  read -r five week <<< "$windows"
+  zai_store "$1" "$(date +%s)" "$five" "$week"
+}
+
+if [[ -z $weekly_used && $ANTHROPIC_BASE_URL == *://api.z.ai/* && -n $ZAI_API_KEY ]]; then
+  zai_cache=$HOME/Library/Caches/claude/zai-quota
+  [[ -d $HOME/Library ]] || zai_cache=${XDG_CACHE_HOME:-$HOME/.cache}/claude/zai-quota
+
+  attempted=0 fetched=0 five='' week=''
+  [[ -r $zai_cache ]] && read -r attempted fetched five week < "$zai_cache"
+  [[ $attempted$fetched$five$week =~ ^[0-9.]*$ ]] || attempted=0 fetched=0 five='' week=''
+  now=$(date +%s)
+
+  # The stamp keeps concurrent renders from each starting a fetch
+  if (( now - attempted >= 300 )); then
+    mkdir -p "${zai_cache%/*}"
+    zai_store "$now" "$fetched" "$five" "$week"
+    zai_refresh "$now" > /dev/null 2>&1 < /dev/null &
+  fi
+
+  if [[ -n $five && -n $week ]] && (( now - fetched < 3600 )); then
+    five=${five%.*} week=${week%.*}
+    right+="  ${base01}Z.ai${reset} 5h $(level "$five")${five}%${reset}  ${base01}7d $(level "$week")${week}%${reset}"
+  fi
+fi
+
 if [[ -n $vim_mode ]]; then
   if [[ $vim_mode == INSERT ]]; then
     right+="  ${green}INSERT${reset}"
@@ -137,10 +184,18 @@ fi
 
 [[ -n $agent ]] && right+="  ${magenta}@${agent}${reset}"
 
-# Right-align: pad by the width the text takes, without its colour codes
-shopt -s extglob
+# Right-align: pad by the width the text takes, without its colour codes. Every
+# code added above is ESC[..m, so each one ends at the next m
 plain() {
-  printf '%s' "${1//$'\033'\[*([0-9;])m/}"
+  local out='' rest=$1
+
+  while [[ $rest == *$'\033'* ]]; do
+    out+="${rest%%$'\033'*}"
+    rest=${rest#*$'\033'}
+    rest=${rest#*m}
+  done
+
+  printf '%s' "${out}${rest}"
 }
 
 left_plain=$(plain "$left")
