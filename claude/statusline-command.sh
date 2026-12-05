@@ -131,11 +131,11 @@ fi
 
 # Z.ai plan usage, its 5-hour and weekly windows. Z.ai sends no limits with its
 # responses, so they come from its usage monitor, too slow to wait for on every
-# render: a background fetch refreshes a cache at most every five minutes, and
-# up to an hour old, the cache is shown. Its line: when a fetch was last
-# attempted, when usage last arrived, the two percentages
+# render: a background fetch refreshes a cache at most once a minute, and up to
+# an hour old, the cache is shown. Its line: when a fetch was last attempted,
+# when usage last arrived, the two percentages, when the 5-hour window resets
 zai_store() {
-  printf '%s %s %s %s\n' "$@" > "$zai_cache.$$" && mv -f "$zai_cache.$$" "$zai_cache"
+  printf '%s\n' "$*" > "$zai_cache.$$" && mv -f "$zai_cache.$$" "$zai_cache"
 }
 
 zai_refresh() {
@@ -145,24 +145,33 @@ zai_refresh() {
       | ($all | map(select(.type == "CREDIT_LIMIT"))) as $credits
       | (if ($credits | length) > 0 then $credits else $all end)
       | map(select([.usage, .currentValue, .remaining, .percentage] | all(type == "number")))
-      | sort_by(.usage) | select(length >= 2) | "\(.[0].percentage) \(.[1].percentage)"')
+      | sort_by(.usage) | select(length >= 2)
+      | "\(.[0].percentage) \(.[1].percentage) \(((.[0].nextResetTime // 0) / 1000 | floor))"')
 
-  [[ $windows =~ ^[0-9.]+[[:space:]][0-9.]+$ ]] || return
-  read -r five week <<< "$windows"
-  zai_store "$1" "$(date +%s)" "$five" "$week"
+  [[ $windows =~ ^[0-9.]+[[:space:]][0-9.]+[[:space:]][0-9]+$ ]] || return
+  read -r five week resets <<< "$windows"
+  zai_store "$1" "$(date +%s)" "$five" "$week" "$resets"
+}
+
+# Minutes left, as 35m, 4h or 4h12m
+span() {
+  if (( $1 < 60 )); then printf '%sm' "$1"
+  elif (( $1 % 60 == 0 )); then printf '%sh' "$(( $1 / 60 ))"
+  else printf '%sh%sm' "$(( $1 / 60 ))" "$(( $1 % 60 ))"
+  fi
 }
 
 if [[ -z $weekly_used && $ANTHROPIC_BASE_URL == *://api.z.ai/* && -n $ZAI_API_KEY ]]; then
   zai_cache=$HOME/Library/Caches/claude/zai-quota
   [[ -d $HOME/Library ]] || zai_cache=${XDG_CACHE_HOME:-$HOME/.cache}/claude/zai-quota
 
-  attempted=0 fetched=0 five='' week=''
-  [[ -r $zai_cache ]] && read -r attempted fetched five week < "$zai_cache"
-  [[ $attempted$fetched$five$week =~ ^[0-9.]*$ ]] || attempted=0 fetched=0 five='' week=''
+  attempted=0 fetched=0 five='' week='' resets=0
+  [[ -r $zai_cache ]] && read -r attempted fetched five week resets < "$zai_cache"
+  [[ $attempted$fetched$five$week$resets =~ ^[0-9.]*$ ]] || attempted=0 fetched=0 five='' week='' resets=0
   now=$(date +%s)
 
   # The stamp keeps concurrent renders from each starting a fetch
-  if (( now - attempted >= 300 )); then
+  if (( now - attempted >= 60 )); then
     mkdir -p "${zai_cache%/*}"
     zai_store "$now" "$fetched" "$five" "$week"
     zai_refresh "$now" > /dev/null 2>&1 < /dev/null &
@@ -170,7 +179,14 @@ if [[ -z $weekly_used && $ANTHROPIC_BASE_URL == *://api.z.ai/* && -n $ZAI_API_KE
 
   if [[ -n $five && -n $week ]] && (( now - fetched < 3600 )); then
     five=${five%.*} week=${week%.*}
-    right+="  ${base01}Z.ai${reset} 5h $(level "$five")${five}%${reset}  ${base01}7d $(level "$week")${week}%${reset}"
+    countdown=''
+
+    if (( resets > now )); then
+      minutes=$(( (resets - now + 59) / 60 ))
+      countdown=" ${base01}($(span "$minutes"))${reset}"
+    fi
+
+    right+="  ${base01}Z.ai${reset} 5h $(level "$five")${five}%${reset}${countdown}  ${base01}7d $(level "$week")${week}%${reset}"
   fi
 fi
 

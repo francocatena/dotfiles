@@ -4,6 +4,9 @@ import { createSignal, For } from "solid-js"
 
 const API = "https://api.z.ai/api/monitor/usage"
 const REFRESH_MS = 30_000
+// Between turns nothing asks for the quota, so what other tools take from the
+// plan would not show
+const POLL_MS = 60_000
 const BAR_WIDTH = 10
 const WARN_AT = 75
 const CRITICAL_AT = 90
@@ -278,7 +281,7 @@ export default Plugin.define({
       context.data.on("session.execution.failed", afterTurn),
       context.data.on("session.execution.interrupted", afterTurn),
     ]
-    const fallback = setInterval(() => tracker.refreshQuota(true), 5 * 60_000)
+    const fallback = setInterval(() => tracker.refreshQuota(true), POLL_MS)
     tracker.refreshQuota()
 
     return () => {
