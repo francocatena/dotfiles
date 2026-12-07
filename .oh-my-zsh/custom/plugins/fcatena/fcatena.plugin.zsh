@@ -9,11 +9,12 @@ bak() { mv $1 $1.bak; }
 # CD and then list
 lcd() { cd $1; ls; }
 
-# Claude Code on Z.ai, sharing sessions with plain claude: GLM-5.4 for the main
-# conversation, GLM-5.3-Flash for Explore and agents that declare no model. The
-# built-in Explore ignores CLAUDE_CODE_SUBAGENT_MODEL, hence the replacement in
-# zai-agents.json. Without a token, Claude Code sends the claude.ai login to
-# ANTHROPIC_BASE_URL
+# Claude Code on Z.ai, sharing sessions with plain claude. GLM-5.4 for the main
+# conversation, GLM-5.3-Flash for Explore and agents that declare no model: the
+# built-in Explore ignores CLAUDE_CODE_SUBAGENT_MODEL, hence zai-agents.json.
+# Unknown to Claude Code, these models compact only near 1M, past where Z.ai
+# refuses, so the window is set here. Without a token, Claude Code sends the
+# claude.ai login to ANTHROPIC_BASE_URL
 claude-zai() {
   if [[ -z $ZAI_API_KEY ]]; then
     echo 'claude-zai: needs ZAI_API_KEY in ~/.env' >&2
@@ -30,6 +31,7 @@ claude-zai() {
   ANTHROPIC_DEFAULT_SONNET_MODEL='glm-5.4[1m]' \
   ANTHROPIC_DEFAULT_HAIKU_MODEL='glm-5.3-flash[1m]' \
   CLAUDE_CODE_SUBAGENT_MODEL=haiku \
+  CLAUDE_CODE_AUTO_COMPACT_WINDOW=200000 \
   API_TIMEOUT_MS=3000000 \
     command claude "${agents[@]}" "$@"
 }
