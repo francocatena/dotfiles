@@ -12,7 +12,7 @@
     ],
     "defaultMode": "auto"
   },
-  "model": "opus",
+  "model": "claude-mythos-5-2",
   "hooks": {
     "PermissionRequest": [
       {
