@@ -5,9 +5,7 @@
       "Bash(git -C * commit *)",
       "Bash(git -C * stage *)",
       "Bash(git add *)",
-      "Bash(git add)",
       "Bash(git commit *)",
-      "Bash(git commit)",
       "Bash(git stage *)"
     ],
     "defaultMode": "auto"
@@ -129,7 +127,8 @@
   },
   "statusLine": {
     "type": "command",
-    "command": "/bin/bash ~/.claude/statusline-command.sh"
+    "command": "/bin/bash ~/.claude/statusline-command.sh",
+    "hideVimModeIndicator": true
   },
   "enabledPlugins": {
     "frontend-design@claude-plugins-official": true,
@@ -137,7 +136,11 @@
     "security-guidance@claude-plugins-official": true,
     "claude-security@claude-plugins-official": true
   },
-  "effortLevel": "high",
+  "modelSettings": {
+    "claude-mythos-5-2": {
+      "effortLevel": "high"
+    }
+  },
   "tui": "fullscreen",
   "skipWorkflowUsageWarning": true,
   "theme": "dark-ansi",
