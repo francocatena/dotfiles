@@ -9,9 +9,6 @@ DISABLE_UNTRACKED_FILES_DIRTY='true'
 [[ `tput colors` == '256' ]] || TERM=screen-256color
 ZSH_TMUX_AUTOSTART='true'
 
-# Better Docker completion, remove once in a while to check if it's fixed
-zstyle ':omz:plugins:docker' legacy-completion yes
-
 plugins=(
   fcatena
   archlinux
@@ -34,7 +31,6 @@ plugins=(
   terraform
   timer
   tmux
-  yarn
   zsh-autosuggestions
 )
 
