@@ -13,18 +13,12 @@ export LC_ALL=en_US.UTF-8
 
 input=$(cat)
 
-field() {
-  jq -r "$1 // empty" <<< "$input"
-}
-
-model=$(field .model.display_name)
-current_dir=$(field .workspace.current_dir)
-project_dir=$(field .workspace.project_dir)
-output_style=$(field .output_style.name)
-context_used=$(field .context_window.used_percentage)
-weekly_used=$(field .rate_limits.seven_day.used_percentage)
-vim_mode=$(field .vim.mode)
-agent=$(field .agent.name)
+# One jq call for every field: each one costs a process, and this runs on every
+# render. The unit separator keeps empty fields apart, and spaces in a path whole
+IFS=$'\37' read -r model current_dir project_dir output_style context_used weekly_used vim_mode agent <<< "$(jq -r '
+  [.model.display_name, .workspace.current_dir, .workspace.project_dir, .output_style.name,
+   .context_window.used_percentage, .rate_limits.seven_day.used_percentage, .vim.mode, .agent.name]
+  | map(. // "") | join("\u001f")' <<< "$input")"
 
 # Solarized, as 24-bit colours
 rgb() {
@@ -216,7 +210,8 @@ plain() {
 
 left_plain=$(plain "$left")
 right_plain=$(plain "$right")
-width=$(tput cols 2>/dev/null || echo 120)
+# Claude Code sets COLUMNS each time it runs the script, which has no terminal
+width=${COLUMNS:-$(tput cols 2>/dev/null || echo 120)}
 # Claude Code always draws the line two columns in from each side
 padding=$(( width - ${#left_plain} - ${#right_plain} - 4 ))
 (( padding < 2 )) && padding=2
