@@ -202,7 +202,7 @@ pull_submodules() {
 }
 
 update_submodules() {
-  run git submodule foreach 'git pull origin master'
+  run git submodule update --remote
 }
 
 update_git_repo() {
