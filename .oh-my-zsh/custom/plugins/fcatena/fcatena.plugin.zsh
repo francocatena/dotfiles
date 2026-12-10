@@ -4,10 +4,10 @@ _c() { _files -W ~/git -/; }
 compdef _c c
 
 # Move a file to a .bak
-bak() { mv $1 $1.bak; }
+bak() { mv -- "$1" "$1.bak"; }
 
 # CD and then list
-lcd() { cd $1; ls; }
+lcd() { cd -- "${1:-$HOME}" && ls; }
 
 # Claude Code on Z.ai, sharing sessions with plain claude. GLM-5.4 for the main
 # conversation, GLM-5.3-Flash for Explore and agents that declare no model: the
@@ -74,8 +74,7 @@ bindkey "${terminfo[kcud1]}" down-line-or-search
 autoload -U zmv
 
 # Disable flow control commands (keeps C-s from freezing everything)
-stty start undef
-stty stop undef
+[[ -t 0 ]] && stty start undef stop undef
 
 # Add solarized dircolors
 eval `dircolors $HOME/.terminal/dircolors-solarized/dircolors.256dark`
