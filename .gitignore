@@ -1,4 +1,6 @@
 .vim/pack/minpac/start/
 .vim/undodir/*
 !.vim/undodir/.gitkeep
+.vim/backup/*
+!.vim/backup/.gitkeep
 .vim/.netrwhist
