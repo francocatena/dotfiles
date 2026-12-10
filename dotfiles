@@ -52,6 +52,7 @@ files() {
   echo .config/opencode/AGENTS.md
   echo .config/opencode/cli.json
   echo .config/opencode/plugins/tmux-attention
+  echo .config/opencode/plugins/tmux-directory
   echo .config/opencode/plugins/zai-quota
 
   # A second field links the file under another name
