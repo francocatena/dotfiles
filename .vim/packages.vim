@@ -22,7 +22,6 @@ function! PackInit() abort
   call minpac#add('tpope/vim-eunuch')
   call minpac#add('tpope/vim-fugitive')
   call minpac#add('tpope/vim-rhubarb')
-  call minpac#add('tpope/vim-git')
   call minpac#add('tpope/vim-haystack')
   call minpac#add('tpope/vim-projectionist')
   call minpac#add('tpope/vim-repeat')
@@ -34,13 +33,9 @@ function! PackInit() abort
   call minpac#add('SirVer/ultisnips')
   call minpac#add('honza/vim-snippets')
   call minpac#add('nelstrom/vim-visual-star-search')
-  call minpac#add('machakann/vim-highlightedyank')
 
   " Elixir
   call minpac#add('elixir-editors/vim-elixir')
-
-  " Elm
-  call minpac#add('ElmCast/elm-vim')
 
   " Ruby / Rails
   call minpac#add('tpope/vim-bundler')
@@ -51,14 +46,9 @@ function! PackInit() abort
   " JavaScript
   call minpac#add('pangloss/vim-javascript')
   call minpac#add('maxmellon/vim-jsx-pretty')
-  call minpac#add('cristianoliveira/vim-react-html-snippets')
 
   " Typescript
   call minpac#add('leafgarland/typescript-vim')
-
-  " Working with GitHubGist
-  call minpac#add('mattn/webapi-vim')
-  call minpac#add('mattn/gist-vim')
 
   " Terraform
   call minpac#add('hashivim/vim-terraform')
