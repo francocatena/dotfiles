@@ -3,7 +3,10 @@
 # systems skip it instead of refusing the whole file
 IgnoreUnknown UseKeychain
 
-# Before macOS's /etc/ssh/crypto.conf, which puts ecdh-sha2-nistp256 first.
-KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com,curve25519-sha256
+# Read before macOS's /etc/ssh/crypto.conf, which puts ecdh-sha2-nistp256
+# first, so OpenSSH's own order stays: post-quantum first where supported.
+# Removing the NIST curves names nothing new, unlike listing the post-quantum
+# ones, which OpenSSH before 9.9 refuses (along with the whole file)
+KexAlgorithms -ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521
 AddKeysToAgent yes
 UseKeychain yes

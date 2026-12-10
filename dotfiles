@@ -199,6 +199,38 @@ link_files() {
   [ "$identical" -gt 0 ] && note "$identical already linked"
 }
 
+# ssh reads only ~/.ssh/config, which keeps the per-host parts: have it pull in
+# the linked general options, at the top so they come before any Host line
+include_ssh_config() {
+  section 'ssh'
+
+  config=$HOME/.ssh/config
+  line='Include ~/.config/ssh/config'
+
+  if [ -f "$config" ] && grep -qxF "$line" "$config"; then
+    note 'already included in ~/.ssh/config'
+    return
+  fi
+
+  ask "add \"$line\" to the top of ~/.ssh/config? [yNq]"
+  case $answer in
+    y)
+      mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
+      { echo "$line"; [ -s "$config" ] && echo && cat "$config"; } > "$scratch"
+
+      # Written through, so a linked ~/.ssh/config stays linked
+      if cat "$scratch" > "$config" && chmod 600 "$config"; then
+        home_status "$green" included .ssh/config
+      else
+        home_status "$red" failed .ssh/config
+        errors=$((errors + 1))
+      fi
+      ;;
+    q) finish 'Stopped' ;;
+    *) home_status "$yellow" skipped .ssh/config ;;
+  esac
+}
+
 pull_submodules() {
   section 'Submodules'
   run git submodule update --init
@@ -255,6 +287,7 @@ case ${1:-} in
     switch_to_zsh
     pull_submodules
     link_files
+    include_ssh_config
     finish 'Installed, open a new terminal to see the effects'
     ;;
   update)
@@ -263,6 +296,7 @@ case ${1:-} in
     pull_submodules
     update_submodules
     link_files
+    include_ssh_config
     finish 'Up to date'
     ;;
   *)
