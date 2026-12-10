@@ -3,13 +3,14 @@
   // The main agent plans, reviews and does the hard parts; the routine work
   // goes to the subagents below (see "Delegation" in AGENTS.md)
   "model": "zai-coding-plan/glm-5.4",
-  // Titles and summaries
-  "small_model": "zai-coding-plan/glm-5.3-flash",
   "agents": {
-    // Context compaction, where a good summary still matters, and the session
-    // summaries
+    // Context compaction, where a good summary still matters
     "compaction": {
       "model": "zai-coding-plan/glm-5.3",
+    },
+    // Session titles and summaries
+    "title": {
+      "model": "zai-coding-plan/glm-5.3-flash",
     },
     "summary": {
       "model": "zai-coding-plan/glm-5.3-flash",
