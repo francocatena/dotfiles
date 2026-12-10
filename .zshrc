@@ -27,11 +27,13 @@ plugins=(
   npm
   opentofu
   rails
-  ssh-agent
   terraform
   timer
   tmux
   zsh-autosuggestions
 )
+
+# macOS runs its own ssh-agent, and ssh keeps passphrases in the Keychain
+[[ $(uname) == Linux ]] && plugins+=(ssh-agent)
 
 source $ZSH/oh-my-zsh.sh
