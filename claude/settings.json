@@ -10,7 +10,7 @@
     ],
     "defaultMode": "auto"
   },
-  "model": "claude-mythos-5-2",
+  "model": "opus",
   "hooks": {
     "PermissionRequest": [
       {
@@ -137,7 +137,7 @@
     "claude-security@claude-plugins-official": true
   },
   "modelSettings": {
-    "claude-mythos-5-2": {
+    "claude-opus-5-5": {
       "effortLevel": "high"
     }
   },
