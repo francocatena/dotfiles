@@ -47,6 +47,8 @@ files() {
 
   echo .config/ghostty
   echo .config/mise
+  # The per-host parts hold internal names and stay out of the repository
+  echo .config/ssh/config
   # Not the whole of it: OpenCode keeps a service password there
   echo .config/opencode/opencode.jsonc
   echo .config/opencode/AGENTS.md

@@ -1,0 +1,9 @@
+# Pulled in by ~/.ssh/config before its first Host line, so it holds only what
+# applies to every host. UseKeychain is Apple's alone; IgnoreUnknown lets other
+# systems skip it instead of refusing the whole file
+IgnoreUnknown UseKeychain
+
+# Before macOS's /etc/ssh/crypto.conf, which puts ecdh-sha2-nistp256 first.
+KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com,curve25519-sha256
+AddKeysToAgent yes
+UseKeychain yes
