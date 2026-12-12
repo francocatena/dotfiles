@@ -54,6 +54,11 @@
             "type": "command",
             "command": "~/.tmux/agent-attention.sh done hook",
             "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "~/.tmux/agent-title.sh hook",
+            "timeout": 5
           }
         ]
       }

@@ -6,7 +6,10 @@
 #   agent-title.sh        give the window its automatic name back
 #   agent-title.sh hook   from a Claude Code hook: the name is the session_title
 #                         in its JSON on stdin, set only for sessions named with
-#                         --name or /rename
+#                         --name or /rename. Only some hooks send it (session
+#                         start, prompts); for the rest, such as Stop, the name
+#                         is read from the session's transcript, so a rename
+#                         shows once the turn ends
 #
 # A window you named yourself is left alone. Relies on $TMUX_PANE and never
 # fails.
@@ -16,7 +19,16 @@ command -v tmux >/dev/null 2>&1 || exit 0
 
 if [ "${1:-}" = hook ]; then
   command -v jq >/dev/null 2>&1 || exit 0
-  title=$(jq -r '.session_title // empty' 2>/dev/null)
+  payload=$(cat)
+  title=$(printf '%s' "$payload" | jq -r '.session_title // empty' 2>/dev/null)
+
+  # The latest rename, as Claude Code records it
+  if [ -z "$title" ]; then
+    transcript=$(printf '%s' "$payload" | jq -r '.transcript_path // empty' 2>/dev/null)
+    [ -f "$transcript" ] &&
+      title=$(grep -F '"type":"custom-title"' "$transcript" | tail -n 1 |
+        jq -r '.customTitle // empty' 2>/dev/null)
+  fi
 else
   title=${1:-}
 fi
