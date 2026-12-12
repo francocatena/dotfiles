@@ -65,6 +65,11 @@
             "type": "command",
             "command": "~/.tmux/agent-attention.sh working hook",
             "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "~/.tmux/agent-title.sh hook",
+            "timeout": 5
           }
         ]
       }
@@ -109,6 +114,11 @@
             "type": "command",
             "command": "~/.tmux/agent-attention.sh clear hook",
             "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "~/.tmux/agent-title.sh",
+            "timeout": 5
           }
         ]
       }
@@ -119,6 +129,17 @@
           {
             "type": "command",
             "command": "~/.tmux/agent-attention.sh done hook",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.tmux/agent-title.sh hook",
             "timeout": 5
           }
         ]
