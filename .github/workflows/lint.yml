@@ -28,7 +28,7 @@ jobs:
 
       - name: Shell
         run: |
-          shellcheck -s sh dotfiles .tmux/*.sh
+          shellcheck -s sh dotfiles .tmux/*.sh bin/*
           shellcheck claude/*.sh
 
       # One file at a time: together, vint carries state from one file to the

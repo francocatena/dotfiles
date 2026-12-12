@@ -1,0 +1,70 @@
+#!/bin/sh
+# Look up an English word for the vocabulary list: its Spanish translation and
+# how often it is written, ready to paste into Google Keep.
+#
+#   $ word shambles
+#   shambles (ruinas, 0,4 por millón)
+#
+# The line goes to the clipboard and the list opens in the browser: Keep has
+# no API for personal accounts. Set WORD_LIST_URL (in ~/.env, say) to the
+# list's own address, or Keep's home opens instead.
+#
+# The frequency comes from Google Books Ngrams (2000 to 2022, any case), the
+# data the OED's frequency bands are built on; the OED's own figure, which it
+# adjusts, can differ somewhat.
+
+set -u
+
+[ "$#" -gt 0 ] || { echo 'usage: word WORD...' >&2; exit 1; }
+
+for command in curl jq; do
+  command -v "$command" > /dev/null 2>&1 || { echo "word: needs $command" >&2; exit 1; }
+done
+
+term=$*
+
+translation=$(curl -fsS -G 'https://translate.googleapis.com/translate_a/single' \
+  -d client=gtx -d sl=en -d tl=es -d dt=t --data-urlencode "q=$term" |
+  jq -r '[.[0][][0]] | join("")') || { echo 'word: no translation' >&2; exit 1; }
+
+# Per million words, averaged over the years; empty when Ngrams has nothing
+frequency=$(curl -fsS -G 'https://books.google.com/ngrams/json' \
+  -d corpus=en -d year_start=2000 -d year_end=2022 -d smoothing=0 \
+  -d case_insensitive=true --data-urlencode "content=$term" |
+  jq -r '(map(select(.type == "CASE_INSENSITIVE")) + .)[0].timeseries // empty
+    | add / length * 1e6')
+
+# Neither source knows it: likely a typo, so nothing to save
+if [ -z "$frequency" ] && [ "$translation" = "$term" ]; then
+  echo "word: nothing found for $term" >&2
+  exit 1
+fi
+
+# A figure the size it deserves (193, 4,2, 0,45, 0,0031), with a decimal comma
+if [ -n "$frequency" ]; then
+  frequency=$(LC_ALL=C awk -v n="$frequency" 'BEGIN {
+    if (n >= 10) printf "%.0f", n; else if (n >= 1) printf "%.1f", n; else printf "%.2g", n
+  }' | tr . ,)
+  line="$term ($translation, $frequency por millón)"
+else
+  line="$term ($translation)"
+fi
+
+echo "$line"
+
+# Clipboard and browser, whichever this system has
+if command -v pbcopy > /dev/null 2>&1; then
+  printf '%s' "$line" | pbcopy
+elif command -v wl-copy > /dev/null 2>&1; then
+  printf '%s' "$line" | wl-copy
+elif command -v xsel > /dev/null 2>&1; then
+  printf '%s' "$line" | xsel -b
+fi
+
+url=${WORD_LIST_URL:-https://keep.google.com/}
+
+if command -v open > /dev/null 2>&1; then
+  open "$url"
+elif command -v xdg-open > /dev/null 2>&1; then
+  xdg-open "$url" > /dev/null 2>&1
+fi

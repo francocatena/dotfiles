@@ -19,6 +19,9 @@ export PATH="/opt/homebrew/opt/postgresql@19/bin:$PATH"
 # See: https://wiki.archlinux.org/index.php/Node.js_#Allow_user-wide_installations
 export PATH="$HOME/.node_modules/bin:$PATH"
 
+# Commands of these dot files (word, ...)
+export PATH="$HOME/.dotfiles/bin:$PATH"
+
 # Unity CLI
 if [ -f "$HOME/.unity/env" ]; then . "$HOME/.unity/env"; fi
 
