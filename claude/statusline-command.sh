@@ -15,10 +15,25 @@ input=$(cat)
 
 # One jq call for every field: each one costs a process, and this runs on every
 # render. The unit separator keeps empty fields apart, and spaces in a path whole
-IFS=$'\37' read -r model current_dir project_dir output_style context_used weekly_used vim_mode agent <<< "$(jq -r '
+IFS=$'\37' read -r model current_dir project_dir output_style context_used weekly_used vim_mode agent session_id session_name transcript <<< "$(jq -r '
   [.model.display_name, .workspace.current_dir, .workspace.project_dir, .output_style.name,
-   .context_window.used_percentage, .rate_limits.seven_day.used_percentage, .vim.mode, .agent.name]
+   .context_window.used_percentage, .rate_limits.seven_day.used_percentage, .vim.mode, .agent.name,
+   .session_id, .session_name, .transcript_path]
   | map(. // "") | join("\u001f")' <<< "$input")"
+
+# Name the tmux window after the session as soon as it is renamed: /rename
+# fires no hook, but runs this again. session_name also holds the titles
+# Claude Code makes up, so agent-title.sh checks the transcript for a name you
+# gave. Only when the name changed, and in the background
+if [[ -n $TMUX_PANE && -n $session_id ]]; then
+  seen=${TMPDIR:-/tmp}/claude-session-name.$session_id
+
+  if [[ ! -f $seen || $(< "$seen") != "$session_name" ]]; then
+    printf '%s' "$session_name" > "$seen"
+    jq -n --arg transcript "$transcript" '{transcript_path: $transcript}' |
+      ~/.tmux/agent-title.sh hook > /dev/null 2>&1 &
+  fi
+fi
 
 # Solarized, as 24-bit colours
 rgb() {

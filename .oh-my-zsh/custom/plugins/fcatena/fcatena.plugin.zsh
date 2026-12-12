@@ -78,3 +78,30 @@ autoload -U zmv
 
 # Add solarized dircolors
 eval `dircolors $HOME/.terminal/dircolors-solarized/dircolors.256dark`
+
+# In tmux, show on the tab what its shells do, like the agents do: a pulsing
+# green dot while a command runs in any of its panes, a yellow one once a
+# command finished while you were not looking. Programs you sit in, rather
+# than wait for, are left out (the agents mark their tab themselves)
+if [[ -n $TMUX_PANE ]]; then
+  TMUX_ACTIVITY_IGNORE=(claude opencode vi vim nvim less more man ssh mosh tmux top htop btop fg)
+
+  _tmux_activity_preexec() {
+    local words=(${(z)1})
+    (( ${TMUX_ACTIVITY_IGNORE[(Ie)$words[1]]} )) && return
+    _tmux_activity_busy=1
+    tmux set-option -p -t "$TMUX_PANE" @shell working 2> /dev/null
+  }
+
+  _tmux_activity_precmd() {
+    (( ${+_tmux_activity_busy} )) || return
+    unset _tmux_activity_busy
+    tmux if-shell -F -t "$TMUX_PANE" '#{&&:#{window_active},#{session_attached}}' \
+      "set-option -p -u -t $TMUX_PANE @shell" \
+      "set-option -p -t $TMUX_PANE @shell done" 2> /dev/null
+  }
+
+  autoload -Uz add-zsh-hook
+  add-zsh-hook preexec _tmux_activity_preexec
+  add-zsh-hook precmd _tmux_activity_precmd
+fi

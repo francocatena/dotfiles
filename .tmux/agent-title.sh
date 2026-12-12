@@ -7,9 +7,9 @@
 #   agent-title.sh hook   from a Claude Code hook: the name is the session_title
 #                         in its JSON on stdin, set only for sessions named with
 #                         --name or /rename. Only some hooks send it (session
-#                         start, prompts); for the rest, such as Stop, the name
-#                         is read from the session's transcript, so a rename
-#                         shows once the turn ends
+#                         start, prompts); without it the name is read from
+#                         the transcript_path given, as the status line does
+#                         right after a /rename
 #
 # A window you named yourself is left alone. Relies on $TMUX_PANE and never
 # fails.
