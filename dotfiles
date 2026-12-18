@@ -62,6 +62,7 @@ files() {
   echo claude/settings.json .claude/settings.json
   echo claude/statusline-command.sh .claude/statusline-command.sh
   echo claude/zai-agents.json .claude/zai-agents.json
+  echo claude/CLAUDE.md .claude/CLAUDE.md
 
   for file in .oh-my-zsh/custom/plugins/*; do
     [ -e "$file" ] && echo "$file"
