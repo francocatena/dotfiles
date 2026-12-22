@@ -9,7 +9,8 @@
 #                         --name or /rename. Only some hooks send it (session
 #                         start, prompts); without it the name is read from
 #                         the transcript_path given, as the status line does
-#                         right after a /rename
+#                         right after a /rename. Finding none changes
+#                         nothing: only a session's end takes the name away
 #
 # A window you named yourself is left alone. Relies on $TMUX_PANE and never
 # fails.
@@ -29,6 +30,8 @@ if [ "${1:-}" = hook ]; then
       title=$(grep -F '"type":"custom-title"' "$transcript" | tail -n 1 |
         jq -r '.customTitle // empty' 2>/dev/null)
   fi
+
+  [ -n "$title" ] || exit 0
 else
   title=${1:-}
 fi

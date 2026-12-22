@@ -24,12 +24,15 @@ IFS=$'\37' read -r model current_dir project_dir output_style context_used weekl
 # Name the tmux window after the session as soon as it is renamed: /rename
 # fires no hook, but runs this again. session_name also holds the titles
 # Claude Code makes up, so agent-title.sh checks the transcript for a name you
-# gave. Only when the name changed, and in the background
+# gave. Only when the session's name or the window's changed since the last
+# time, so a window that lost its name gets it back, and in the background
 if [[ -n $TMUX_PANE && -n $session_id ]]; then
   seen=${TMPDIR:-/tmp}/claude-session-name.$session_id
 
-  if [[ ! -f $seen || $(< "$seen") != "$session_name" ]]; then
-    printf '%s' "$session_name" > "$seen"
+  names="$session_name"$'\37'$(tmux display-message -p -t "$TMUX_PANE" '#{@agent-name}' 2> /dev/null)
+
+  if [[ ! -f $seen || $(< "$seen") != "$names" ]]; then
+    printf '%s' "$names" > "$seen"
     jq -n --arg transcript "$transcript" '{transcript_path: $transcript}' |
       ~/.tmux/agent-title.sh hook > /dev/null 2>&1 &
   fi
