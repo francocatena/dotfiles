@@ -29,12 +29,19 @@ IFS=$'\37' read -r model current_dir project_dir output_style context_used weekl
 if [[ -n $TMUX_PANE && -n $session_id ]]; then
   seen=${TMPDIR:-/tmp}/claude-session-name.$session_id
 
-  names="$session_name"$'\37'$(tmux display-message -p -t "$TMUX_PANE" '#{@agent-name}' 2> /dev/null)
+  IFS=$'\37' read -r agent_state agent_name <<< \
+    "$(tmux display-message -p -t "$TMUX_PANE" $'#{@agent}\37#{@agent-name}' 2> /dev/null)"
+  names=$session_name$'\37'$agent_name
 
   if [[ ! -f $seen || $(< "$seen") != "$names" ]]; then
     printf '%s' "$names" > "$seen"
     jq -n --arg transcript "$transcript" '{transcript_path: $transcript}' |
       ~/.tmux/agent-title.sh hook > /dev/null 2>&1 &
+  fi
+
+  # An interrupt fires no hook either. A moment later, once its status is noted
+  if [[ $agent_state == working ]]; then
+    (sleep 1; ~/.tmux/agent-attention.sh settle "$session_id") > /dev/null 2>&1 &
   fi
 fi
 

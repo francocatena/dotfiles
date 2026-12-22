@@ -6,6 +6,12 @@
 #   agent-attention.sh blocked   agent waits for you (permission, question)
 #   agent-attention.sh done      agent finished its turn
 #   agent-attention.sh clear     nothing to show (idle)
+#   agent-attention.sh settle SESSION
+#                                Claude Code fires no hook when you interrupt
+#                                it, so the status line calls this to drop a
+#                                "working" that is over, going by the status in
+#                                ~/.claude/sessions (undocumented: without it
+#                                the mark just stays)
 #
 # Add "hook" when called from a Claude Code hook. Its JSON on stdin tells:
 #
@@ -50,6 +56,7 @@ option() {
 
 mark() {
   tmux set-option -w -t "$TMUX_PANE" @agent "$1" 2>/dev/null
+  tmux set-option -w -t "$TMUX_PANE" @agent-since "$(date +%s)" 2>/dev/null
 }
 
 unmark() {
@@ -108,6 +115,22 @@ case $state in
     ;;
   clear)
     unmark
+    ;;
+  settle)
+    [ "$current" = working ] && command -v jq >/dev/null 2>&1 || exit 0
+
+    # Only a status newer than the mark counts: a prompt marks the window
+    # before Claude Code notes it is busy
+    since=$(option @agent-since)
+    status=$(cat ~/.claude/sessions/*.json 2>/dev/null |
+      jq -r --arg id "${2:-}" --argjson since "${since:-0}" '
+        select(.sessionId == $id and .statusUpdatedAt >= $since * 1000)
+        | .status' 2>/dev/null | tail -n 1)
+
+    case $status in
+      idle) unmark ;;
+      shell) mark background ;;
+    esac
     ;;
 esac
 
