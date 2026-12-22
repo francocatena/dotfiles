@@ -84,11 +84,11 @@ eval `dircolors $HOME/.terminal/dircolors-solarized/dircolors.256dark`
 # command finished while you were not looking. Programs you sit in, rather
 # than wait for, are left out (the agents mark their tab themselves)
 if [[ -n $TMUX_PANE ]]; then
-  TMUX_ACTIVITY_IGNORE=(claude opencode vi vim nvim less more man ssh mosh tmux top htop btop fg)
+  _tmux_activity_ignore=(claude opencode vi vim nvim less more man ssh mosh tmux top htop btop fg)
 
   _tmux_activity_preexec() {
     local words=(${(z)1})
-    (( ${TMUX_ACTIVITY_IGNORE[(Ie)$words[1]]} )) && return
+    (( ${_tmux_activity_ignore[(Ie)$words[1]]} )) && return
     _tmux_activity_busy=1
     tmux set-option -p -t "$TMUX_PANE" @shell working 2> /dev/null
   }

@@ -19,7 +19,7 @@ tab=$(printf '\t')
 
 matches=$(
   tmux list-windows -t "$session" -F "#{window_id}${tab}#{window_name}" |
-    QUERY=$query awk -F "$tab" 'index(tolower($2), tolower(ENVIRON["QUERY"]))'
+    query=$query awk -F "$tab" 'index(tolower($2), tolower(ENVIRON["query"]))'
 )
 count=$(printf '%s' "$matches" | grep -c .)
 
@@ -63,9 +63,9 @@ case $action in
     done
 
     # Follow the panes when the window you were in is gone
-    case "$others" in
-      *"$current"*) tmux select-window -t "$anchor" ;;
-    esac
+    if printf '%s\n' "$others" | grep -qxF "$current"; then
+      tmux select-window -t "$anchor"
+    fi
 
     tmux display-message "Joined $count windows matching '$query'"
     ;;

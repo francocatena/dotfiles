@@ -1,19 +1,19 @@
 #!/bin/sh
 # Jump to the next/prev window of a kind, wrapping around.
 #
-#   flag-nav.sh next|prev [flagged|blocked|done|working|background]
+#   flag-nav.sh next|prev [flagged|blocked|done|working|background|shell]
 #
-# flagged are the ones marked by hand (@flagged); the rest are agent states
-# (@agent). Without a kind: every window that wants you, which is flagged,
-# blocked or done.
+# flagged are the ones marked by hand (@flagged); the rest are what the dot on
+# the tab shows (@state in .tmux.conf). Without a kind: every window that wants
+# you, which is flagged, blocked or done.
 
 dir=${1:-next}
 kind=${2:-}
 
 case $kind in
   flagged) wanted='#{@flagged}' ;;
-  blocked|done|working|background) wanted="#{==:#{@agent},$kind}" ;;
-  *) wanted='#{||:#{@flagged},#{||:#{==:#{@agent},blocked},#{==:#{@agent},done}}}' ;;
+  blocked|done|working|background|shell) wanted="#{==:#{E:@state},$kind}" ;;
+  *) wanted='#{||:#{@flagged},#{m/r:^(blocked|done)$,#{E:@state}}}' ;;
 esac
 
 current=$(tmux display-message -p '#{window_index}')
