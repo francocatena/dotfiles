@@ -1,6 +1,4 @@
-if exists('+writebackup')
-  set nobackup
-  set writebackup
-endif
+set nobackup
+set writebackup
 
 set directory=~/.vim/backup//

@@ -1,17 +1,11 @@
 scriptencoding utf-8
 
-if has('syntax')
-  syntax on
-endif
+syntax on
 
-if has('mouse')
-  set mouse=nv
-endif
+set mouse=nv
 
-if has('spell')
-  set spell
-  set spelllang=en
-endif
+set spell
+set spelllang=en
 
 " Paint with the terminal's own 16 colours (its Solarized theme) instead of
 " solarized8's exact ones, so Vim matches the terminal around it. Its
@@ -33,10 +27,8 @@ silent! colorscheme solarized8
 set ruler
 set cursorline
 
-if exists('+relativenumber') && exists('+number')
-  set relativenumber
-  set number
-endif
+set relativenumber
+set number
 
 " Do not show splash screen
 set shortmess+=I
@@ -56,7 +48,6 @@ set incsearch
 set showmatch
 set hidden
 set nofoldenable
-set ttyfast
 
 set showcmd
 
