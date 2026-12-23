@@ -21,7 +21,7 @@ claude-zai() {
     return 1
   fi
 
-  agents=()
+  local agents=()
   [[ -r ~/.claude/zai-agents.json ]] && agents=(--agents "$(< ~/.claude/zai-agents.json)")
 
   ANTHROPIC_BASE_URL=https://api.z.ai/api/anthropic \
@@ -80,14 +80,17 @@ autoload -U zmv
 eval `dircolors $HOME/.terminal/dircolors-solarized/dircolors.256dark`
 
 # In tmux, show on the tab what its shells do, like the agents do: a pulsing
-# green dot while a command runs in any of its panes, a yellow one once a
+# blue dot while a command runs in any of its panes, a yellow one once a
 # command finished while you were not looking. Programs you sit in, rather
 # than wait for, are left out (the agents mark their tab themselves)
 if [[ -n $TMUX_PANE ]]; then
-  _tmux_activity_ignore=(claude opencode vi vim nvim less more man ssh mosh tmux top htop btop fg)
+  _tmux_activity_ignore=(claude claude-zai opencode vi vim nvim less more man ssh mosh tmux top htop btop fg)
 
   _tmux_activity_preexec() {
-    local words=(${(z)1})
+    # The third argument has aliases expanded: vimconfig is vim. Variables set
+    # for the command come before it
+    local words=(${(z)3})
+    while [[ $words[1] == [A-Za-z_]*=* ]]; do shift words; done
     (( ${_tmux_activity_ignore[(Ie)$words[1]]} )) && return
     _tmux_activity_busy=1
     tmux set-option -p -t "$TMUX_PANE" @shell working 2> /dev/null

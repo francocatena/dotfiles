@@ -29,8 +29,10 @@ IFS=$'\37' read -r model current_dir project_dir output_style context_used weekl
 if [[ -n $TMUX_PANE && -n $session_id ]]; then
   seen=${TMPDIR:-/tmp}/claude-session-name.$session_id
 
-  IFS=$'\37' read -r agent_state agent_name <<< \
-    "$(tmux display-message -p -t "$TMUX_PANE" $'#{@agent}\37#{@agent-name}' 2> /dev/null)"
+  # Older versions of tmux print control characters escaped, so a plain one
+  # goes between them
+  IFS='|' read -r agent_state agent_name <<< \
+    "$(tmux display-message -p -t "$TMUX_PANE" '#{@agent}|#{@agent-name}' 2> /dev/null)"
   names=$session_name$'\37'$agent_name
 
   if [[ ! -f $seen || $(< "$seen") != "$names" ]]; then

@@ -35,7 +35,7 @@ cd "$(dirname "$0")" || exit 1
 # are listed in files(). Same for ~/.claude, which also holds history and
 # credentials: only some files are linked, from claude/ (a .claude/ here would
 # be this repository's own Claude Code settings, loaded twice when working on it).
-skipped='. .. .git .gitignore .gitmodules .oh-my-zsh .config .claude'
+skipped='. .. .git .github .gitignore .gitmodules .oh-my-zsh .config .claude'
 
 files() {
   for file in .*; do
@@ -63,6 +63,10 @@ files() {
   echo claude/statusline-command.sh .claude/statusline-command.sh
   echo claude/zai-agents.json .claude/zai-agents.json
   echo claude/CLAUDE.md .claude/CLAUDE.md
+
+  # Only with oh-my-zsh there: linking them makes its directory, and then it
+  # looks installed
+  [ -d "$HOME/.oh-my-zsh" ] || return 0
 
   for file in .oh-my-zsh/custom/plugins/*; do
     [ -e "$file" ] && echo "$file"

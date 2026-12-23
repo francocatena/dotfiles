@@ -55,8 +55,10 @@ fi
 # Named by you: renaming turns automatic naming off, and the name is not ours
 [ "$(window '#{automatic-rename}')" = 1 ] || [ "$current" = "$ours" ] || exit 0
 
-# Kept whole in the option, so tmux does the cutting, characters not bytes
+# Kept whole in the option, so tmux does the cutting, characters not bytes.
+# Renaming expands formats: double each #, so one in the name stays as it is
 tmux set-option -w -t "$TMUX_PANE" @agent-name "$title" 2>/dev/null
-tmux rename-window -t "$TMUX_PANE" -- "$(window '#{=/32/…:@agent-name}')" 2>/dev/null
+tmux rename-window -t "$TMUX_PANE" -- \
+  "$(window '#{=/32/…:@agent-name}' | sed 's/#/##/g')" 2>/dev/null
 
 exit 0

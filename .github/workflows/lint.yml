@@ -18,10 +18,14 @@ jobs:
         with:
           python-version: 3.x
 
+      - uses: oven-sh/setup-bun@v2
+
       - name: Setup
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -qq jq shellcheck tmux zsh
+          sudo apt-get install -qq jq locales shellcheck tmux vim zsh
+          # The one the status line counts its characters in
+          sudo locale-gen en_US.UTF-8
           # vint (unmaintained since 2021) imports pkg_resources, which setuptools
           # dropped in version 81
           pip install --quiet vim-vint 'setuptools<81'
@@ -36,7 +40,7 @@ jobs:
       - name: Vim
         run: |
           status=0
-          for file in .vim/vimrc .vim/packages.vim $(find .vim/settings .vim/after .vim/ftdetect -name '*.vim'); do
+          for file in .vim/vimrc .vim/packages.vim $(find .vim/settings .vim/after .vim/ftdetect -name '*.vim') test/vim.vim; do
             vint -s "$file" || status=1
           done
           exit $status
@@ -59,11 +63,5 @@ jobs:
           json.loads(text)
           PYTHON
 
-      - name: tmux
-        run: |
-          tmux -L ci -f /dev/null new-session -d
-          tmux -L ci source-file .tmux.conf
-          tmux -L ci kill-server
-
-      - name: Tab dots
-        run: test/agent-attention.sh
+      - name: Tests
+        run: test/run.sh

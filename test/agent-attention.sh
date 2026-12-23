@@ -5,41 +5,18 @@
 #
 #   test/agent-attention.sh
 
-cd "$(dirname "$0")/.." || exit 1
+# shellcheck source=test/helper.sh
+. "$(dirname "$0")/helper.sh"
 
-script=$PWD/.tmux/agent-attention.sh
-home=$(mktemp -d)
-socket=$home/tmux
-passed=0
-failed=0
-
-tmux_() { env -u TMUX -u TMUX_PANE tmux -S "$socket" "$@"; }
-
-cleanup() {
-  exec 3>&-
-  tmux_ kill-server 2> /dev/null
-  rm -rf "$home"
-}
-trap cleanup EXIT
-
+script=$root/.tmux/agent-attention.sh
 mkdir -p "$home/.claude/sessions"
-ln -s "$PWD/.tmux" "$home/.tmux"
 
-# Window 1 is where you are, the agent's is 2
-HOME=$home tmux_ -f /dev/null new-session -d -s test -x 120 -y 30 'sleep 600'
-tmux_ source-file .tmux.conf
+# The agent's window is 2
+start_tmux
 tmux_ new-window -d -t :2 'sleep 600'
-tmux_ move-window -r
-tmux_ select-window -t :1
 pane=$(tmux_ display-message -p -t :2 '#{pane_id}')
 
-# A client, so that windows can be looked at
-mkfifo "$home/client"
-env -u TMUX tmux -S "$socket" -C attach < "$home/client" > /dev/null 2>&1 &
-exec 3> "$home/client"
-sleep 0.5
-
-run() { HOME=$home TMUX=$socket,1,0 TMUX_PANE=$pane "$script" "$@"; }
+run() { TMUX=$socket,1,0 TMUX_PANE=$pane "$script" "$@"; }
 
 # event STATE NAME [JSON FIELDS]: a hook of the main agent, or of the agent_id
 # in the fields
@@ -68,16 +45,6 @@ reset() {
     tmux_ set-option -w -u -t :2 "$option"
   done
   tmux_ set-option -p -u -t :2 @shell
-}
-
-# expect_text EXPECTED GOT DESCRIPTION
-expect_text() {
-  if [ "$1" = "$2" ]; then
-    passed=$((passed + 1))
-  else
-    failed=$((failed + 1))
-    echo "FAIL $3: expected '$1', got '$2'"
-  fi
 }
 
 # expect STATE DESCRIPTION
@@ -171,7 +138,7 @@ reset; session waiting -90; settle; expect '' 'a question you already saw'
 
 status_line() {
   printf '{"session_id":"s1","session_name":"","model":{"display_name":"Opus"},"workspace":{"current_dir":"/tmp"}}' |
-    HOME=$home TMPDIR=$home TMUX=$socket,1,0 TMUX_PANE=$pane COLUMNS=80 /bin/bash claude/statusline-command.sh
+    TMPDIR=$home TMUX=$socket,1,0 TMUX_PANE=$pane COLUMNS=80 /bin/bash claude/statusline-command.sh
 }
 
 reset; prompt; ask; age; session busy
@@ -189,7 +156,7 @@ reset; run working; expect working 'OpenCode works'
 run blocked; expect blocked 'OpenCode asks'
 run working; expect working 'OpenCode answered'
 run "done"; expect "done" 'OpenCode finishes'
-env -u TMUX_PANE "$script" working; expect "done" 'outside tmux'
+"$script" working; expect "done" 'outside tmux'
 
 # Shell commands
 
@@ -198,5 +165,4 @@ prompt; expect working 'an agent goes first'
 reset; tmux_ set-option -p -t :2 @shell "done"; expect "done" 'a command finished'
 tmux_ select-window -t :2; sleep 0.3; expect '' 'a finished command, seen'
 
-echo "$passed passed, $failed failed"
-[ "$failed" -eq 0 ]
+report

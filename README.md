@@ -21,3 +21,12 @@ $ ~/.dotfiles/dotfiles update
 ```
 
 Or just `dfu` once installed.
+
+## Test
+
+```console
+$ test/run.sh
+```
+
+Or only some of them: `test/run.sh windows word`. They need jq, tmux, Vim, zsh
+and [Bun](https://bun.sh), and touch nothing of yours.
