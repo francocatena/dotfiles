@@ -21,14 +21,14 @@ jobs:
       - name: Setup
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -qq shellcheck tmux zsh
+          sudo apt-get install -qq jq shellcheck tmux zsh
           # vint (unmaintained since 2021) imports pkg_resources, which setuptools
           # dropped in version 81
           pip install --quiet vim-vint 'setuptools<81'
 
       - name: Shell
         run: |
-          shellcheck -s sh dotfiles .tmux/*.sh bin/*
+          shellcheck -s sh dotfiles .tmux/*.sh bin/* test/*.sh
           shellcheck claude/*.sh
 
       # One file at a time: together, vint carries state from one file to the
@@ -64,3 +64,6 @@ jobs:
           tmux -L ci -f /dev/null new-session -d
           tmux -L ci source-file .tmux.conf
           tmux -L ci kill-server
+
+      - name: Tab dots
+        run: test/agent-attention.sh

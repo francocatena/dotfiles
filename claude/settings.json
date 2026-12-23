@@ -170,6 +170,17 @@
           }
         ]
       }
+    ],
+    "Interrupt": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.tmux/agent-attention.sh interrupt hook",
+            "timeout": 5
+          }
+        ]
+      }
     ]
   },
   "statusLine": {

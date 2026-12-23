@@ -39,8 +39,9 @@ if [[ -n $TMUX_PANE && -n $session_id ]]; then
       ~/.tmux/agent-title.sh hook > /dev/null 2>&1 &
   fi
 
-  # An interrupt fires no hook either. A moment later, once its status is noted
-  if [[ $agent_state == working ]]; then
+  # Correct the window's mark for what no hook tells, a moment later, once the
+  # session's status is noted
+  if [[ $agent_state == working || $agent_state == background || $agent_state == blocked ]]; then
     (sleep 1; ~/.tmux/agent-attention.sh settle "$session_id") > /dev/null 2>&1 &
   fi
 fi

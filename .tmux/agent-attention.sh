@@ -1,62 +1,78 @@
 #!/bin/sh
 # Mark the tmux window an AI agent (Claude Code, OpenCode) runs in, so the
-# status line can show what it is doing.
+# status line can show what it is doing. Tested by test/agent-attention.sh.
 #
-#   agent-attention.sh working   agent is busy
-#   agent-attention.sh blocked   agent waits for you (permission, question)
-#   agent-attention.sh done      agent finished its turn
-#   agent-attention.sh clear     nothing to show (idle)
+#   agent-attention.sh working    agent is busy
+#   agent-attention.sh blocked    agent waits for you (permission, question)
+#   agent-attention.sh done       agent finished its turn
+#   agent-attention.sh clear      nothing to show (idle)
+#   agent-attention.sh interrupt  you stopped it
 #   agent-attention.sh settle SESSION
-#                                Claude Code fires no hook when you interrupt
-#                                it, so the status line calls this to drop a
-#                                "working" that is over, going by the status in
-#                                ~/.claude/sessions (undocumented: without it
-#                                the mark just stays)
+#                                 correct the mark by the status Claude Code
+#                                 keeps in ~/.claude/sessions, for what no hook
+#                                 tells: a permission given to a slow command,
+#                                 background work that ended. The status line
+#                                 calls it. The status is undocumented: without
+#                                 it the mark just stays
 #
 # Add "hook" when called from a Claude Code hook. Its JSON on stdin tells:
 #
-# - whether the main agent or a subagent speaks. A block is only lifted by the
-#   one that got blocked, so busy subagents do not hide a pending question
+# - whether the main agent or a subagent speaks, and about which tool call. A
+#   block is only lifted by the call that got blocked, so neither busy
+#   subagents nor calls running next to a question hide it
 # - whether background work goes on after the main agent finished, which is
 #   shown as a state of its own (background): you can talk to it meanwhile
 #
 # Relies on $TMUX_PANE and never fails.
 
-[ -n "$TMUX_PANE" ] || exit 0
+[ -n "${TMUX_PANE:-}" ] || exit 0
 command -v tmux >/dev/null 2>&1 || exit 0
 
-state=$1
+state=${1:-}
 who=main
 event=
-background=
+call=
+session=
+background=0
 
-# Without jq everything counts as the main agent, and nothing as background
+# Without jq everything counts as the main agent, and nothing as background.
+# A call is its tool and a checksum of its input, as permission requests bring
+# no id; for the tools that ask you something the name alone, as their input
+# comes back with your answer. Background tasks leave out the subagent that
+# speaks: it is about to stop
 if [ "${2:-}" = hook ] && command -v jq >/dev/null 2>&1; then
   payload=$(cat)
-
-  subagent=$(printf '%s' "$payload" | jq -r '.agent_id // empty' 2>/dev/null)
-  [ -n "$subagent" ] && who=$subagent
-
-  event=$(printf '%s' "$payload" | jq -r '.hook_event_name // empty' 2>/dev/null)
-
-  # Background tasks still going, leaving out the subagent that speaks (it is
-  # about to stop). Empty when the hook does not say
-  background=$(printf '%s' "$payload" | jq -r --arg self "$who" '
-    if (.background_tasks | type) == "array" then
-      [.background_tasks[]
-        | select(.id != $self)
+  fields=$(printf '%s' "$payload" | jq -r '
+    (.agent_id // "main") as $who
+    | $who, .hook_event_name // "", .session_id // "", .tool_name // "",
+      ([.background_tasks[]?
+        | select(.id != $who)
         | select((.status // "running") | test("complete|done|fail|kill|stop|cancel"; "i") | not)]
-      | length
-    else empty end' 2>/dev/null)
+       | length)' 2>/dev/null)
+
+  if [ -n "$fields" ]; then
+    { read -r who; read -r event; read -r session; read -r call; read -r background; } <<EOF
+$fields
+EOF
+  fi
+
+  case $call in
+    ''|AskUserQuestion|ExitPlanMode) ;;
+    *) call=$call:$(printf '%s' "$payload" | jq -cS '.tool_input' 2>/dev/null | cksum | cut -d ' ' -f 1) ;;
+  esac
 fi
 
 option() {
   tmux show-options -wqv -t "$TMUX_PANE" "$1" 2>/dev/null
 }
 
+set_option() {
+  tmux set-option -w -t "$TMUX_PANE" "$1" "$2" 2>/dev/null
+}
+
 mark() {
-  tmux set-option -w -t "$TMUX_PANE" @agent "$1" 2>/dev/null
-  tmux set-option -w -t "$TMUX_PANE" @agent-since "$(date +%s)" 2>/dev/null
+  set_option @agent "$1"
+  set_option @agent-since "$(date +%s)"
 }
 
 unmark() {
@@ -71,24 +87,47 @@ announce() {
   if [ "$watching" = 1 ]; then unmark; else mark "$1"; fi
 }
 
+block() {
+  [ "$current" = blocked ] || set_option @agent-before "$current"
+  set_option @agent-blocker "$who"
+  set_option @agent-blocker-call "$call"
+  announce blocked
+}
+
+# The status of a session, if it is at least as new as the mark: a prompt marks
+# the window before Claude Code notes it is busy. While it waits for you the
+# age says nothing, as the mark may be the wrong one, but give an answer just
+# given a moment to be noted
+session_status() {
+  cat ~/.claude/sessions/*.json 2>/dev/null |
+    jq -r --arg id "$1" --argjson since "$(option @agent-since | grep . || echo 0)" '
+      select(.sessionId == $id)
+      | select(if .status == "waiting" then now - $since >= 2
+               else .statusUpdatedAt >= $since * 1000 end)
+      | .status' 2>/dev/null | tail -n 1
+}
+
 current=$(option @agent)
 blocker=
 [ "$current" = blocked ] && blocker=$(option @agent-blocker)
 
 case $state in
   working)
-    if [ "$who" = main ]; then
-      # A blocked subagent still needs you, whatever the main agent does
-      [ -n "$blocker" ] && [ "$blocker" != main ] && exit 0
+    if [ -n "$blocker" ]; then
+      [ "$blocker" = "$who" ] || exit 0
 
-      mark working
-    elif [ "$blocker" = "$who" ]; then
-      # Its own block is lifted: back to what was going on before
-      if [ "$(option @agent-before)" = background ]; then
+      # Another call of the same agent, that ran next to the blocked one
+      blocked_call=$(option @agent-blocker-call)
+      [ -n "$call" ] && [ -n "$blocked_call" ] && [ "$call" != "$blocked_call" ] && exit 0
+
+      # Its own block is lifted: a subagent goes back to what was going on
+      if [ "$who" != main ] && [ "$(option @agent-before)" = background ]; then
         mark background
       else
         mark working
       fi
+    elif [ "$who" = main ]; then
+      mark working
     elif [ "$current" = background ]; then
       # The last piece of background work is over
       [ "$event" = SubagentStop ] && [ "$background" = 0 ] && announce "done"
@@ -98,16 +137,12 @@ case $state in
     fi
     ;;
   blocked)
-    [ "$current" = blocked ] ||
-      tmux set-option -w -t "$TMUX_PANE" @agent-before "$current" 2>/dev/null
-    tmux set-option -w -t "$TMUX_PANE" @agent-blocker "$who" 2>/dev/null
-
-    announce blocked
+    block
     ;;
   done)
     [ -n "$blocker" ] && [ "$blocker" != main ] && exit 0
 
-    if [ "${background:-0}" -gt 0 ]; then
+    if [ "$background" -gt 0 ]; then
       mark background
     else
       announce "done"
@@ -116,20 +151,24 @@ case $state in
   clear)
     unmark
     ;;
+  interrupt)
+    unmark
+
+    # Shells it left running still show, once its status is noted
+    [ -n "$session" ] && (sleep 1; "$0" settle "$session") >/dev/null 2>&1 &
+    ;;
   settle)
-    [ "$current" = working ] && command -v jq >/dev/null 2>&1 || exit 0
+    command -v jq >/dev/null 2>&1 || exit 0
+    status=$(session_status "${2:-}")
+    current=$(option @agent)
 
-    # Only a status newer than the mark counts: a prompt marks the window
-    # before Claude Code notes it is busy
-    since=$(option @agent-since)
-    status=$(cat ~/.claude/sessions/*.json 2>/dev/null |
-      jq -r --arg id "${2:-}" --argjson since "${since:-0}" '
-        select(.sessionId == $id and .statusUpdatedAt >= $since * 1000)
-        | .status' 2>/dev/null | tail -n 1)
-
-    case $status in
-      idle) unmark ;;
-      shell) mark background ;;
+    # Idle means that nothing goes on, in the background either
+    case $status:$current in
+      waiting:working|waiting:background) block ;;
+      busy:blocked) mark working ;;
+      shell:working|shell:blocked|shell:) mark background ;;
+      idle:working|idle:blocked) unmark ;;
+      idle:background) announce "done" ;;
     esac
     ;;
 esac
