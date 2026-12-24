@@ -11,6 +11,14 @@ font-thicken = true
 font-feature = -calt
 font-feature = -liga
 
+# Glass behind the terminal, barely see-through so the text keeps its contrast.
+# Changing the opacity takes a restart of Ghostty
+background-opacity = 0.92
+background-blur = macos-glass-regular
+
+# A streak that follows the cursor when it jumps
+custom-shader = shaders/cursor-trail.glsl
+
 macos-option-as-alt = true
 window-save-state = always
 maximize = true
