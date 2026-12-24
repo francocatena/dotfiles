@@ -84,6 +84,8 @@ tmux_ select-window -t :1
 tmux_ set-option -w -t :4 @agent blocked
 nav prev; expect_text 4 "$(current)" 'a blocked one wants you'
 
+expect_match '*switch-client -T jump' "$(tmux_ list-keys -T prefix t)" 'prefix-t starts the jump mode'
+
 # Each key of the jump mode goes to its kind
 for pair in r:blocked y:done g:working c:background b:shell f:flagged; do
   key=${pair%%:*}
