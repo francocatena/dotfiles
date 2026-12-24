@@ -10,6 +10,10 @@
 
 - When you have a question, use the question tool with sensible options, listing the recommended default first
 
+## Things to copy
+
+- Put each thing I may want to copy (a command, a commit subject, a URL, a message to send) in a fenced code block of its own, with nothing else in it: a tmux shortcut offers me each block separately. Commands meant to run together share one block.
+
 ## Comments
 
 - Code explains itself; comments are the exception. Prefer a good name, a precise signature and short, sweet functions over a comment saying what the code does. Don't overdo the splitting, but take the opportunity when you see it

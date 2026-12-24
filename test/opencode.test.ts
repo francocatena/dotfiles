@@ -11,12 +11,14 @@ delete process.env.ZAI_API_KEY
 
 let calls: string[][] = []
 let accounts: unknown = []
+let written: string[] = []
 let effects: (() => void)[] = []
 
 mock.module("node:child_process", () => ({
   execFile: (command: string, args: string[], _options: unknown, done: (error: unknown, stdout: string) => void) => {
     calls.push([command.replace(homedir(), "~"), ...args])
     done(null, JSON.stringify(accounts))
+    return { stdin: { end: (input: string) => written.push(input) } }
   },
 }))
 mock.module("@opencode/plugin/tui", () => ({ Plugin: { define: (plugin: unknown) => plugin } }))
@@ -35,6 +37,7 @@ for (const name of ["react/jsx-runtime", "react/jsx-dev-runtime"])
 
 const load = async (name: string) => (await import(`../.config/opencode/plugins/${name}/tui.tsx`)).default
 const attention = await load("tmux-attention")
+const clips = await load("tmux-clips")
 const directory = await load("tmux-directory")
 const title = await load("tmux-title")
 const quota = await load("zai-quota")
@@ -46,6 +49,7 @@ function opencode() {
   const handlers: Record<string, ((event: any) => void)[]> = {}
   const app = {
     sessions: {} as Record<string, any>,
+    messages: {} as Record<string, any[]>,
     route: { type: "home" } as any,
     slots: {} as Record<string, () => any>,
     commands: [] as any[],
@@ -63,7 +67,10 @@ function opencode() {
           ;(handlers[name] ??= []).push(handler)
           return () => (handlers[name] = handlers[name].filter((other) => other !== handler))
         },
-        session: { get: (id: string) => app.sessions[id] },
+        session: {
+          get: (id: string) => app.sessions[id],
+          message: { list: (id: string) => app.messages[id] ?? [] },
+        },
       },
       theme: { text: { muted: "muted", feedback: { error: { base: "error" }, warning: { base: "warning" } } } },
       ui: {
@@ -83,6 +90,7 @@ const start = (plugin: any) => (stop = plugin.setup(app.context))
 
 beforeEach(() => {
   calls = []
+  written = []
   effects = []
   app = opencode()
   app.sessions = { main: {}, child: { parentID: "main" } }
@@ -153,6 +161,37 @@ test("leaving clears the mark and stops listening", () => {
   stop = undefined
   app.emit("session.execution.started", { sessionID: "main" })
   expect(marks()).toBe("clear")
+})
+
+// tmux-clips
+
+const says = (...texts: string[]) => ({
+  type: "assistant",
+  content: [{ type: "reasoning", text: "hmm" }, ...texts.map((text) => ({ type: "text", text })), { type: "tool" }],
+})
+
+test("the last message is given once its turn is over, for the active tab", () => {
+  const active = { type: "session", sessionID: "a" }
+  app.messages = { a: [{ type: "user" }, says("Looking"), says("One", "Two")], b: [says("Other"), { type: "idle", id: "i2" }] }
+  start(clips)
+  app.show(active)
+  expect(written).toEqual([])
+  app.messages.a.push({ type: "idle", id: "i1" })
+  app.show(active)
+  app.show(active)
+  expect(written).toEqual(["One\n\nTwo"])
+  app.show({ type: "session", sessionID: "b" })
+  app.show({ type: "home" })
+  app.show(active)
+  expect(written).toEqual(["One\n\nTwo", "Other", "One\n\nTwo"])
+  expect(calls).toEqual(Array(3).fill(["~/.tmux/agent-clips.sh", "save"]))
+})
+
+test("a turn that says nothing gives nothing", () => {
+  app.messages = { a: [{ type: "idle", id: "i1" }], b: [says(), { type: "idle", id: "i2" }] }
+  start(clips)
+  for (const sessionID of ["a", "b", "not loaded"]) app.show({ type: "session", sessionID })
+  expect(calls).toEqual([])
 })
 
 // tmux-directory

@@ -54,6 +54,7 @@ files() {
   echo .config/opencode/AGENTS.md
   echo .config/opencode/cli.json
   echo .config/opencode/plugins/tmux-attention
+  echo .config/opencode/plugins/tmux-clips
   echo .config/opencode/plugins/tmux-directory
   echo .config/opencode/plugins/tmux-title
   echo .config/opencode/plugins/zai-quota

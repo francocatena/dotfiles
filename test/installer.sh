@@ -6,7 +6,8 @@
 . "$(dirname "$0")/helper.sh"
 
 copy=$home/.dotfiles
-tracked=$(git ls-files)
+# New files too, so a change can be tested before it is committed
+tracked=$(git ls-files --cached --others --exclude-standard)
 
 mkdir -p "$copy/.git"
 # Submodules are listed as directories: only their name
