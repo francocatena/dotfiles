@@ -143,16 +143,24 @@ expect_text 'first
 second' "$(tmux_ show-buffer)" 'and so does prefix-p'
 
 press y
-expect_soon 1 'the menu again' on_screen 'first (2 lines)'
+expect_soon 1 'the menu again' on_screen 'ñññ…'
+expect_text 0 "$(on_screen 'first (2 lines)')" 'without the one copied'
 terminal send-keys 1
 expect_soon '-x #S #[fg=red] ## #(touch pwned) #{pane_id}' 'another one' clipboard
 
 tmux_ select-pane -t "$shell"
 press y
 expect_soon 1 'a pane without any offers those of its window' on_screen 'other'
-expect_text 1 "$(on_screen 'first (2 lines)')" 'of every agent in it'
-terminal send-keys 4
+expect_text 1 "$(on_screen 'ñññ…')" 'of every agent in it'
+terminal send-keys 2
 expect_soon other 'numbered through' clipboard
+
+press y
+expect_soon 1 'the last one' on_screen 'ñññ…'
+terminal send-keys 1
+expect_soon 0 'is gone as well' count "$agent"
+press y
+expect_soon 1 'nothing is left once all are copied' on_screen 'Nothing to copy here'
 
 tmux_ select-window -t :1
 press y

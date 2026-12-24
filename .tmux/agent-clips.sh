@@ -6,7 +6,7 @@
 #   agent-clips.sh save hook         the same, from a Claude Code Stop hook
 #   agent-clips.sh menu PANE CLIENT  choose one of the pane's, or of its
 #                                    window's when the pane has none
-#   agent-clips.sh copy CLIP CLIENT  put one in the clipboard
+#   agent-clips.sh copy CLIP CLIENT  move one to the clipboard: it leaves the menu
 #
 # They live in tmux buffers named clip-PANE-NUMBER, so agents don't step on
 # each other, and prefix-p never pastes them unasked. A message with nothing to
@@ -182,6 +182,7 @@ menu() {
 
 copy() {
   tmux show-buffer -b "$1" | tmux load-buffer -w -t "$2" - &&
+    tmux delete-buffer -b "$1" &&
     tmux display-message -c "$2" 'Copied'
 }
 
