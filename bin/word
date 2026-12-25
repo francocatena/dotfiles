@@ -1,6 +1,7 @@
 #!/bin/sh
-# Look up an English word for the vocabulary list: its Spanish translation and
-# how often it is written, ready to paste into Google Keep.
+# Look up an English word for the vocabulary list: its Spanish translation (from
+# Google or, when it refuses, Wiktionary) and how often it is written, ready to
+# paste into Google Keep.
 #
 #   $ word shambles
 #   shambles (ruinas, 0,4 por millón)
@@ -23,12 +24,34 @@ done
 
 term=$*
 
-translation=$(curl -fsS -G 'https://translate.googleapis.com/translate_a/single' \
-  -d client=gtx -d sl=en -d tl=es -d dt=t --data-urlencode "q=$term" |
-  jq -r '[.[0][][0]] | join("")') || { echo 'word: no translation' >&2; exit 1; }
+# One translation. This address asks for no key, but blocks you (429) now and then
+from_google() {
+  curl -fsS -m 10 -G 'https://translate.googleapis.com/translate_a/single' \
+    -d client=gtx -d sl=en -d tl=es -d dt=t --data-urlencode "q=$term" 2> /dev/null |
+    jq -r '[.[0][][0]] | join("")' 2> /dev/null
+}
+
+# The first translation of each meaning, up to three. Long entries keep them in
+# a page of their own, which goes first
+from_wiktionary() {
+  curl -fsS -m 10 -A word -G 'https://en.wiktionary.org/w/api.php' \
+    -d action=query -d prop=revisions -d rvprop=content -d rvslots=main \
+    -d redirects=1 -d format=json -d formatversion=2 \
+    --data-urlencode "titles=$term|$term/translations" |
+    jq -r '[.query.pages | sort_by(.title | length) | reverse[]
+      | .revisions[0].slots.main.content // empty | split("\n")[]
+      | capture("\\{\\{tt?\\+?\\|es\\|(?<text>(\\[\\[[^\\]]*\\]\\]|[^|}])+)").text
+      | gsub("\\[\\[([^\\]|]*\\|)?|\\]\\]"; "")]
+      | reduce .[] as $text ([]; if index($text) then . else . + [$text] end)
+      | .[:3] | join(", ")'
+}
+
+translation=$(from_google)
+[ -n "$translation" ] || translation=$(from_wiktionary)
+[ -n "$translation" ] || { echo "word: no translation for $term" >&2; exit 1; }
 
 # Per million words, averaged over the years; empty when Ngrams has nothing
-frequency=$(curl -fsS -G 'https://books.google.com/ngrams/json' \
+frequency=$(curl -fsS -m 10 -G 'https://books.google.com/ngrams/json' \
   -d corpus=en -d year_start=2000 -d year_end=2022 -d smoothing=0 \
   -d case_insensitive=true --data-urlencode "content=$term" |
   jq -r '(map(select(.type == "CASE_INSENSITIVE")) + .)[0].timeseries // empty
