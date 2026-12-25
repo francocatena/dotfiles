@@ -91,8 +91,8 @@ for pair in r:blocked y:done g:working c:background b:shell f:flagged; do
   key=${pair%%:*}
   kind=${pair#*:}
   upper=$(printf %s "$key" | tr '[:lower:]' '[:upper:]')
-  expect_match "*flag-nav.sh next $kind*-T jump" "$(tmux_ list-keys -T jump "$key")" "jump mode, $key"
-  expect_match "*flag-nav.sh prev $kind*-T jump" "$(tmux_ list-keys -T jump "$upper")" "jump mode, $upper"
+  expect_match "*-r*flag-nav.sh next $kind*" "$(tmux_ list-keys -T jump "$key")" "jump mode, $key"
+  expect_match "*-r*flag-nav.sh prev $kind*" "$(tmux_ list-keys -T jump "$upper")" "jump mode, $upper"
 done
 
 # Bringing windows together

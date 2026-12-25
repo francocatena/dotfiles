@@ -20,6 +20,7 @@ tmux_() { tmux -S "$socket" "$@"; }
 
 cleanup() {
   exec 3>&-
+  terminal kill-server 2> /dev/null
   tmux_ kill-server 2> /dev/null
   rm -rf "$home"
 }
@@ -44,6 +45,28 @@ start_tmux() {
   exec 3> "$home/client"
   expect_soon 1 'a client attaches' tmux_ display-message -p '#{session_attached}'
 }
+
+# A second tmux stands in for a real terminal, with its keyboard, screen and
+# clipboard. Its client looks at the WINDOW given
+terminal() { tmux -S "$home/terminal" "$@"; }
+
+start_terminal() {
+  terminal -f /dev/null new-session -d -x 120 -y 40 'sleep 600'
+  terminal set-option -g default-terminal xterm-256color
+  terminal set-option -s set-clipboard on
+  terminal new-window "TERM=xterm-256color tmux -S '$socket' attach -t test:$1"
+  expect_soon 1 'the terminal shows the window' on_screen " ● $1 "
+}
+
+# press KEY...: one after the other, as tmux takes what comes at once for a paste
+press() {
+  for key_pressed; do
+    terminal send-keys "$key_pressed"
+    sleep 0.05
+  done
+}
+
+on_screen() { terminal capture-pane -p | grep -cF -- "$1"; }
 
 # in_tmux COMMAND...: run it as if from the server, outside of any pane
 in_tmux() { TMUX=$socket,1,0 "$@"; }

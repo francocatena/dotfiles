@@ -6,10 +6,6 @@
 . "$(dirname "$0")/helper.sh"
 
 script=$root/.tmux/agent-clips.sh
-terminal=$home/terminal
-
-terminal() { tmux -S "$terminal" "$@"; }
-trap 'terminal kill-server 2> /dev/null; cleanup' EXIT
 
 start_tmux
 tmux_ new-window -d -t :2 'sleep 600'
@@ -106,13 +102,7 @@ expect_text 0 "$?" 'outside tmux'
 
 # The menu
 
-terminal -f /dev/null new-session -d -x 120 -y 40 'sleep 600'
-terminal set-option -g default-terminal xterm-256color
-terminal set-option -s set-clipboard on
-terminal new-window "TERM=xterm-256color tmux -S '$socket' attach -t test:2"
-screen() { terminal capture-pane -p; }
-on_screen() { screen | grep -cF -- "$1"; }
-press() { terminal send-keys C-a "$@"; }
+start_terminal 2
 clipboard() { terminal show-buffer; }
 
 save "$agent" <<'MD'
@@ -130,40 +120,39 @@ MD
 
 tmux_ select-window -t :2
 tmux_ select-pane -t "$agent"
-expect_soon 1 'the terminal shows the window' on_screen ' ● 2 '
-press y
+press C-a y
 expect_soon 1 'a label is shown as it is' on_screen '-x #S #[fg=red] ## #(touch pwned) #{pane_id}'
 expect_text 1 "$(on_screen 'first (2 lines)')" 'a label of several lines'
 expect_text 1 "$(on_screen 'ñññ…')" 'a long label'
 expect_text 0 "$(on_screen other)" 'only those of the pane'
-terminal send-keys 2
+press 2
 expect_soon 'first
 second' 'the clipboard gets the one chosen' clipboard
 expect_text 'first
 second' "$(tmux_ show-buffer)" 'and so does prefix-p'
 
-press y
+press C-a y
 expect_soon 1 'the menu again' on_screen 'ñññ…'
 expect_text 0 "$(on_screen 'first (2 lines)')" 'without the one copied'
-terminal send-keys 1
+press 1
 expect_soon '-x #S #[fg=red] ## #(touch pwned) #{pane_id}' 'another one' clipboard
 
 tmux_ select-pane -t "$shell"
-press y
+press C-a y
 expect_soon 1 'a pane without any offers those of its window' on_screen 'other'
 expect_text 1 "$(on_screen 'ñññ…')" 'of every agent in it'
-terminal send-keys 2
+press 2
 expect_soon other 'numbered through' clipboard
 
-press y
+press C-a y
 expect_soon 1 'the last one' on_screen 'ñññ…'
-terminal send-keys 1
+press 1
 expect_soon 0 'is gone as well' count "$agent"
-press y
+press C-a y
 expect_soon 1 'nothing is left once all are copied' on_screen 'Nothing to copy here'
 
 tmux_ select-window -t :1
-press y
+press C-a y
 expect_soon 1 'a window without any says so' on_screen 'Nothing to copy here'
 
 report
