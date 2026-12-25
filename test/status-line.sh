@@ -9,6 +9,9 @@
 escape=$(printf '\033')
 red='220;50;47' orange='203;75;22' yellow='181;137;0' green='133;153;0'
 
+ln -s "$root" "$home/.dotfiles"
+mkdir -p "$home/code/shop/app/models" "$home/code/other" "$home/code/my shop"
+
 # Git tells what $home/git holds, nothing when it is not there
 stub git <<'SH'
 cat "$HOME/git" 2> /dev/null || exit 128
@@ -18,8 +21,8 @@ git_status() { printf '%s\n' "$@" > "$home/git"; }
 
 # raw FIELDS: the line for a session with these JSON fields
 raw() {
-  printf '{"workspace":{"current_dir":"%s","project_dir":"/code/shop"},"model":{"display_name":"Opus"}%s}' \
-    "${dir:-/code/shop}" "${1:+,$1}" |
+  printf '{"workspace":{"current_dir":"%s","project_dir":"%s/code/shop"},"model":{"display_name":"Opus"}%s}' \
+    "$home${dir:-/code/shop}" "$home" "${1:+,$1}" |
     COLUMNS=${columns:-80} /bin/bash claude/statusline-command.sh 2>&1
 }
 
@@ -69,6 +72,15 @@ for case in "4:0:$green" "39:4:$green" "40:4:$yellow" "60:6:$orange" "80:8:$red"
   expect_match "*$escape\[38;2;${rest#*:}m$steps$escape*" "$(context "$used")" "a context at $used%"
 done
 
+# Names and numbers that try to run something
+
+# shellcheck disable=SC2016
+evil='a[$(touch $HOME/pwned)]'
+expect_text 'shop  Opus' "$(short "\"context_window\":{\"used_percentage\":\"$evil\"}")" 'a percentage that is no number'
+(dir="/code/shop\\u001fp\\u001fs\\u001f$evil"; short) > /dev/null
+expect_text no "$([ -e "$home/pwned" ] || echo no)" 'a folder with separators in its name'
+expect_text 'shop  Opus' "$(dir='/code/other\\u001b[31m/../shop' short)" 'or with colours'
+
 # As wide as the terminal, two columns less on each side
 width() { awk '{ print length }' | LC_ALL=C tr -d ' '; }
 full='"output_style":{"name":"Concise"},"context_window":{"used_percentage":15}'
@@ -84,6 +96,7 @@ mkdir -p "$home/.cache/claude"
 
 stub curl <<'SH'
 echo "$@" >> "$HOME/curl"
+cat > "$HOME/curl-input"
 cat <<'JSON'
 {"success":true,"data":{"limits":[
   {"type":"CREDIT_LIMIT","usage":900,"currentValue":270,"remaining":630,"percentage":30},
@@ -105,6 +118,8 @@ expect_text 'shop  Opus' "$(zai)" 'Z.ai, its usage not known yet'
 expect_soon '12 30 4102444800' 'which it fetches, the shorter window first' cut -d ' ' -f 3- "$cache"
 expect_match 'shop  Opus  Z.ai 5h 12% (*h*)  7d 30%' "$(zai)" 'Z.ai'
 expect_text 1 "$(fetches)" 'one fetch a minute'
+expect_text 'Authorization: test-key' "$(cat "$home/curl-input")" 'the key is sent'
+expect_text 0 "$(grep -c test-key "$home/curl")" 'but not as an argument, which anyone can see'
 
 echo "$now $((now - 60)) 12 30 $((now + 35 * 60 - 5))" > "$cache"
 expect_text 'shop  Opus  Z.ai 5h 12% (35m)  7d 30%' "$(zai)" 'minutes to the reset'

@@ -67,6 +67,15 @@ done
 broken=$(find "$home" -path "$copy" -prune -o -type l ! -exec test -e {} \; -print)
 expect_text '' "$broken" 'no broken links'
 
+# Its temporary file cannot be guessed, nor made for it beforehand
+# shellcheck disable=SC2016
+expect_text 1 "$(grep -c '^scratch=$(mktemp) || exit 1$' "$copy/dotfiles")" 'a temporary file of its own'
+stub mktemp <<'SH2'
+exit 1
+SH2
+expect_text 1 "$(dotfiles '' install > /dev/null; echo $?)" 'without one it stops'
+rm "$home/stubs/mktemp"
+
 # Again: nothing to ask nor to do
 
 output=$(dotfiles '' install)

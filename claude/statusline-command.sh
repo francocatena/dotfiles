@@ -14,12 +14,16 @@ export LC_ALL=en_US.UTF-8
 input=$(cat)
 
 # One jq call for every field: each one costs a process, and this runs on every
-# render. The unit separator keeps empty fields apart, and spaces in a path whole
+# render. The unit separator keeps empty fields apart, and spaces in a path
+# whole. Control characters go, that one included, as a folder's name can hold
+# them, and percentages have to be numbers: bash would run what it finds in them
 IFS=$'\37' read -r model current_dir project_dir output_style context_used weekly_used vim_mode agent session_id session_name transcript <<< "$(jq -r '
   [.model.display_name, .workspace.current_dir, .workspace.project_dir, .output_style.name,
-   .context_window.used_percentage, .rate_limits.seven_day.used_percentage, .vim.mode, .agent.name,
+   (.context_window.used_percentage, .rate_limits.seven_day.used_percentage 
+    | if type == "number" then floor else null end),
+   .vim.mode, .agent.name,
    .session_id, .session_name, .transcript_path]
-  | map(. // "") | join("\u001f")' <<< "$input")"
+  | map(. // "" | tostring | gsub("[\u0000-\u001f\u007f]"; "")) | join("\u001f")' <<< "$input")"
 
 # Name the tmux window after the session as soon as it is renamed: /rename
 # fires no hook, but runs this again. session_name also holds the titles
@@ -27,14 +31,12 @@ IFS=$'\37' read -r model current_dir project_dir output_style context_used weekl
 # gave. Only when the session's name or the window's changed since the last
 # time, so a window that lost its name gets it back, and in the background
 if [[ -n $TMUX_PANE && -n $session_id ]]; then
-  seen=${TMPDIR:-/tmp}/claude-session-name.$session_id
+  IFS=$'\37' read -r agent_state agent_name seen <<< \
+    "$(tmux display-message -p -t "$TMUX_PANE" $'#{@agent}\37#{@agent-name}\37#{@claude-names}' 2> /dev/null)"
+  names="$session_id $session_name|$agent_name"
 
-  IFS='|' read -r agent_state agent_name <<< \
-    "$(tmux display-message -p -t "$TMUX_PANE" '#{@agent}|#{@agent-name}' 2> /dev/null)"
-  names=$session_name$'\37'$agent_name
-
-  if [[ ! -f $seen || $(< "$seen") != "$names" ]]; then
-    printf '%s' "$names" > "$seen"
+  if [[ $seen != "$names" ]]; then
+    tmux set-option -p -t "$TMUX_PANE" @claude-names "$names" 2> /dev/null
     jq -n --arg transcript "$transcript" '{transcript_path: $transcript}' |
       ~/.tmux/agent-title.sh hook > /dev/null 2>&1 &
   fi
@@ -82,7 +84,7 @@ fi
 # Git, from a single status call: branch (or commit when detached), what is
 # staged (+), modified (~), untracked (?) or in conflict (!), and the commits
 # ahead (↑) and behind (↓) the upstream
-if status=$(git -C "$current_dir" --no-optional-locks status --porcelain=v2 --branch 2>/dev/null); then
+if status=$(cd -- "$current_dir" 2>/dev/null && ~/.dotfiles/bin/git-safe status --porcelain=v2 --branch 2>/dev/null); then
   branch='' commit='' ahead=0 behind=0
   staged=0 modified=0 untracked=0 conflicts=0
 
@@ -139,14 +141,12 @@ bar() {
 
 # Context used
 if [[ -n $context_used ]]; then
-  used=${context_used%.*}
-  right+="  $(bar "$used") $(level "$used")${used}%${reset}"
+  right+="  $(bar "$context_used") $(level "$context_used")${context_used}%${reset}"
 fi
 
 # Weekly limit used
 if [[ -n $weekly_used ]]; then
-  weekly=${weekly_used%.*}
-  right+="  ${base01}7d $(level "$weekly")${weekly}%${reset}"
+  right+="  ${base01}7d $(level "$weekly_used")${weekly_used}%${reset}"
 fi
 
 # Z.ai plan usage, its 5-hour and weekly windows. Z.ai sends no limits with its
@@ -159,7 +159,9 @@ zai_store() {
 }
 
 zai_refresh() {
-  windows=$(curl -sS --max-time 10 -H "Authorization: $ZAI_API_KEY" -H "Accept-Language: en-US,en" \
+  # The key on stdin: anyone can see a command's arguments
+  windows=$(printf 'Authorization: %s\n' "$ZAI_API_KEY" |
+    curl -sS --max-time 10 -H @- -H "Accept-Language: en-US,en" \
     https://api.z.ai/api/monitor/usage/quota/limit |
     jq -r 'select(.success) | .data.limits as $all
       | ($all | map(select(.type == "CREDIT_LIMIT"))) as $credits

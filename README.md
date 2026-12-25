@@ -23,6 +23,12 @@ $ ~/.dotfiles/dotfiles update
 
 Or just `dfu` once installed.
 
+## Trust
+
+Vim runs nothing a project brings (its linters, `.projections.json`, formatter
+options) until you say `:Trust` in it, or `:Trust ~/some/folder` for all below.
+`:Trust!` takes it back.
+
 ## Test
 
 ```console

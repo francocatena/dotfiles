@@ -29,7 +29,8 @@ nnoremap <S-h> gT
 nnoremap <S-l> gt
 
 " Shortcuts for opening file in same directory as current file
-cnoremap <expr> %% getcmdtype() == ':' ? escape(expand('%:h'), ' \').'/' : '%%'
+" (its name typed as it is: neither run nor, with control characters, entered)
+cnoremap <expr> %% getcmdtype() == ':' ? substitute(fnameescape(expand('%:h')), '[[:cntrl:]]', "\<C-v>&", 'g') . '/' : '%%'
 
 map <Leader>ew :edit %%
 map <Leader>es :split %%
@@ -43,8 +44,7 @@ nnoremap Y y$
 map <F3> :cprev<CR>
 map <F4> :cnext<CR>
 
-" Dispatch map
-nnoremap d<CR> :Dispatch<CR>
+" Dispatch map (d<CR> is in dispatch.vim)
 nnoremap <F10> :Copen!<CR>
 
 " Make backspace behave like minus

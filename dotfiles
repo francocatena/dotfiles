@@ -89,7 +89,7 @@ else
 fi
 
 errors=0
-scratch=${TMPDIR:-/tmp}/dotfiles.$$
+scratch=$(mktemp) || exit 1
 trap 'rm -f "$scratch"' EXIT
 
 section() {
@@ -177,7 +177,7 @@ link_files() {
   identical=0
 
   # The list goes through a descriptor of its own so stdin stays free for the prompts
-  files > "$scratch"
+  files > "$scratch" || exit 1
   exec 3< "$scratch"
 
   while read -r file target <&3; do

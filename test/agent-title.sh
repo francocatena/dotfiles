@@ -70,6 +70,8 @@ echo '{"type":"custom-title","customTitle":"Third"}' >> "$transcript"
 status_line Third; expect_soon Third 'and again after a /rename' name
 reset; status_line Third; expect_soon Third 'and gives back a name that got lost' name
 
+expect_text '' "$(find "$home" -name 'claude-session-name*')" 'and no names in temporary files'
+
 "$script" Outside; expect_text 'Third 0' "$(name) $?" 'outside tmux'
 
 report

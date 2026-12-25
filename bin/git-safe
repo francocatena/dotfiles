@@ -1,0 +1,25 @@
+#!/bin/sh
+# Git for what runs by itself in whatever directory you are in: the prompt and
+# Claude Code's status line. A repository's own configuration can name programs
+# for git to run, and one that came in an archive, or buried within a clone, is
+# somebody else's. Here none of them run. Tested by test/git-safe.sh.
+#
+#   git-safe ARGUMENTS...    as git, in the current directory
+#
+# "status" fails where the repository configures filters, as there is no way to
+# turn off all of them.
+
+export GIT_OPTIONAL_LOCKS=0 GIT_NO_LAZY_FETCH=1
+
+git_() { git -c core.fsmonitor=false -c safe.bareRepository=explicit "$@"; }
+
+if [ "${1:-}" = status ]; then
+  git_ config --show-scope --name-only --get-regexp '^filter\..*\.(clean|process)$' 2> /dev/null |
+    grep -q -e '^local' -e '^worktree' && exit 1
+
+  shift
+  # Those of a submodule are its own: do not look for changes within
+  set -- status --ignore-submodules=dirty "$@"
+fi
+
+git_ "$@"

@@ -15,6 +15,8 @@ query=${3-$(tmux show-option -gqv @group-query)}
 
 [ -n "$query" ] || exit 0
 
+# Messages are shown with -l, as they are: a name could hold a format, and
+# those can run commands
 tab=$(printf '\t')
 
 matches=$(
@@ -24,7 +26,7 @@ matches=$(
 count=$(printf '%s' "$matches" | grep -c .)
 
 if [ "$count" -lt 2 ]; then
-  tmux display-message "Nothing to $action: $count window(s) match '$query'"
+  tmux display-message -l "Nothing to $action: $count window(s) match '$query'"
   exit 0
 fi
 
@@ -43,7 +45,7 @@ case $action in
     # Moving leaves gaps in the numbering
     tmux move-window -r -t "$session"
 
-    tmux display-message "Grouped $count windows matching '$query'"
+    tmux display-message -l "Grouped $count windows matching '$query'"
     ;;
   join)
     current=$(tmux display-message -p -t "$session" '#{window_id}')
@@ -52,7 +54,7 @@ case $action in
     for window in $others; do
       for pane in $(tmux list-panes -t "$window" -F '#{pane_id}'); do
         if ! tmux join-pane -d -h -s "$pane" -t "$previous"; then
-          tmux display-message "No room left to join more panes"
+          tmux display-message -l "No room left to join more panes"
           exit 0
         fi
 
@@ -67,6 +69,6 @@ case $action in
       tmux select-window -t "$anchor"
     fi
 
-    tmux display-message "Joined $count windows matching '$query'"
+    tmux display-message -l "Joined $count windows matching '$query'"
     ;;
 esac

@@ -36,6 +36,10 @@ claude-zai() {
     command claude "${agents[@]}" "$@"
 }
 
+# The prompt asks git about every directory you enter: keep what a repository
+# configures from running
+__git_prompt_git() { ~/.dotfiles/bin/git-safe "$@"; }
+
 # Aliases
 alias dfu='~/.dotfiles/dotfiles update'
 alias lh='ls -lh'

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Tests for the jump mode of .tmux.conf (prefix-t and a colour), its keys
+# Tests for the keys of .tmux.conf, above all jump mode (prefix-t and a colour),
 # pressed for real: what is typed after a jump is for the window
 
 # shellcheck source=test/helper.sh
@@ -100,9 +100,32 @@ expect_soon 4 'none of the kind: it stays' current
 press Enter
 expect_soon 'g^M' 'and Enter is typed' screen
 
+# A window's name, offered by prefix-g, that holds a command for tmux to run
+# shellcheck disable=SC2016
+tmux_ rename-window '##(touch $HOME/pwned)'
+expect_text "#(touch \$HOME/pwned)" "$(tmux_ display-message -p '#W')" 'a name with a command'
+press C-a g Enter
+expect_soon 1 'is told as it is by prefix-g' on_screen "match '#(touch \$HOME/pwned)'"
+expect_text no "$([ -e "$home/pwned" ] || echo no)" 'and not run'
+
+# prefix-p pastes, not types: a shell waits for Enter
+tmux_ respawn-pane -k "printf '\\033[?2004h'; stty -echo -icanon; exec cat -v"
+sleep 0.5
+printf 'one\ntwo' | tmux_ load-buffer -
+press C-a p
+expect_soon '^[[200~onetwo^[[201~' 'a paste of several lines' screen
+
+# What a program in a pane may do with the clipboard
+tmux_ set-buffer private
+tmux_ respawn-pane -k "stty -echo -icanon; printf '\\033]52;c;?\\007'; exec cat -v"
+sleep 1
+expect_text '' "$(screen)" 'it does not read what was copied'
+tmux_ respawn-pane -k "stty -echo -icanon; exec cat -v"
+sleep 0.5
+
 press C-a t x
 ready 'after a key that is no colour'
 press z
-expect_soon 'g^Mz' 'which is not typed' screen
+expect_soon 'z' 'which is not typed' screen
 
 report

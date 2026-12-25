@@ -27,6 +27,9 @@ zsh_ 'cd; bak "a file"'
 expect_text text "$(cat "$home/a file.bak")" 'bak'
 expect_text "$home/git" "$(zsh_ 'unalias ls 2> /dev/null; lcd ~/git > /dev/null; pwd')" 'lcd'
 
+# shellcheck disable=SC2016
+expect_match '*/.dotfiles/bin/git-safe "$@"*' "$(zsh_ 'functions __git_prompt_git')" 'the prompt uses git-safe'
+
 # Claude Code on Z.ai
 
 # shellcheck disable=SC2016
