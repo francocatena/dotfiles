@@ -80,6 +80,48 @@ press n
 expect_soon 2 'then to the yellow' current
 ready 'after the yellow'
 
+# Back to the window you were in
+kinds working working blocked
+tmux_ select-window -t :2
+press C-a t p
+expect_soon 1 'p goes to the window before' current
+press p
+expect_soon 2 'and back' current
+press Enter
+expect_soon '^M' 'and Enter is typed there' screen
+press C-a t r
+expect_soon 4 'a jump' current
+press p
+expect_soon 2 'and back right away' current
+ready 'after going back'
+
+# Two digits after prefix-0
+kinds working working working working working working working working working working working working
+press C-a 0 1 3
+expect_soon 13 'prefix-0 1 3' current
+press z
+expect_soon z 'what follows is typed' screen
+press C-a 0 1 0
+expect_soon 10 'prefix-0 1 0' current
+press C-a 0 0 4
+expect_soon 4 'prefix-0 0 4' current
+press C-a 0 9 9
+expect_soon 1 'no such window' on_screen 'No window 99'
+expect_text 4 "$(current)" 'stays'
+ready 'after no such window'
+press C-a 0
+expect_soon 1 'the bar waits for two digits' on_screen 'TAB __'
+press 1
+expect_soon 1 'and for the second' on_screen 'TAB 1_'
+press Escape
+ready 'after Escape'
+press C-a 0 x
+ready 'after no digit'
+expect_text 4 "$(current)" 'without two digits it stays'
+
+press C-a 3
+expect_soon 3 'one digit is as usual' current
+
 kinds working working working
 press C-a t
 expect_soon 1 'the bar tells it waits for a colour' on_screen JUMP
