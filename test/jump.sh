@@ -86,6 +86,15 @@ press g
 expect_soon g 'the letters are typed again' screen
 expect_text 4 "$(current)" 'and jump no more'
 
+# The tab you arrive at is shown inverted, for a moment
+inverted() { terminal capture-pane -p -e | tail -n 1 | grep -o '48;2;253;246;227m[^●]*● [^●]*' | sed 's/.\[[0-9;]*m//g' | grep -o '[0-9] [a-z]*' | head -n 1 | tr '\n' ' '; }
+expect_soon '' 'no tab stands out' inverted
+press C-a 2
+expect_soon '2 working ' 'the tab arrived at stands out' inverted
+press C-a 4
+expect_soon '4 working ' 'only the last one' inverted
+expect_soon '' 'for a moment' inverted
+
 press C-a t r
 expect_soon 4 'none of the kind: it stays' current
 press Enter
