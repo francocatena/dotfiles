@@ -84,10 +84,26 @@ tmux_ select-window -t :1
 tmux_ set-option -w -t :4 @agent blocked
 nav prev; expect_text 4 "$(current)" 'a blocked one wants you'
 
+windows one two three four five
+tmux_ set-option -w -t :2 @agent 'done'
+tmux_ set-option -w -t :3 @flagged 1
+tmux_ set-option -w -t :4 @agent blocked
+tmux_ set-option -w -t :5 @agent blocked
+nav next urgent; expect_text 4 "$(current)" 'a blocked one before one done'
+nav next urgent; expect_text 5 "$(current)" 'then the other blocked'
+nav next urgent; expect_text 2 "$(current)" 'then the one done'
+nav next urgent; expect_text 2 "$(current)" 'and no more'
+tmux_ set-option -w -t :2 @agent blocked
+tmux_ set-option -p -t :3 @shell 'done'
+nav next urgent; expect_text 3 "$(current)" 'not the one you are in, a command done counts'
+tmux_ set-option -w -t :1 @agent blocked
+tmux_ set-option -w -t :2 @agent blocked
+nav prev urgent; expect_text 2 "$(current)" 'the previous blocked'
+
 expect_match '*switch-client -T jump' "$(tmux_ list-keys -T prefix t)" 'prefix-t starts the jump mode'
 
 # Each key of the jump mode goes to its kind
-for pair in r:blocked y:done g:working c:background b:shell f:flagged; do
+for pair in r:blocked y:done g:working c:background b:shell f:flagged n:urgent; do
   key=${pair%%:*}
   kind=${pair#*:}
   upper=$(printf %s "$key" | tr '[:lower:]' '[:upper:]')

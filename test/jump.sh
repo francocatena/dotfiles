@@ -61,7 +61,7 @@ done
 
 # Whatever comes first
 kinds blocked
-for pair in 1:1 x:x Space: Escape:'^[' Up:'^[[A' n:n; do
+for pair in 1:1 x:x Space: Escape:'^[' Up:'^[[A' m:m; do
   tmux_ select-window -t :1
   tmux_ set-option -w -t :2 @agent blocked
   press C-a t r
@@ -70,6 +70,15 @@ for pair in 1:1 x:x Space: Escape:'^[' Up:'^[[A' n:n; do
   expect_soon "${pair#*:}." "${pair%%:*} is typed" screen
   tmux_ send-keys -R
 done
+
+kinds "done" working blocked blocked
+press C-a t n
+expect_soon 4 'n goes to the first red' current
+press n
+expect_soon 5 'then to the next' current
+press n
+expect_soon 2 'then to the yellow' current
+ready 'after the yellow'
 
 kinds working working working
 press C-a t
