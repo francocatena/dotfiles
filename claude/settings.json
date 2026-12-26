@@ -1,37 +1,29 @@
 {
   "permissions": {
     "deny": [
-      "Bash(git -C * add *)",
       "Bash(git -C * am *)",
       "Bash(git -C * checkout *)",
       "Bash(git -C * cherry-pick *)",
-      "Bash(git -C * commit *)",
       "Bash(git -C * filter-branch *)",
       "Bash(git -C * init *)",
       "Bash(git -C * merge *)",
-      "Bash(git -C * push *)",
       "Bash(git -C * rebase *)",
       "Bash(git -C * reset *)",
       "Bash(git -C * restore *)",
       "Bash(git -C * revert *)",
       "Bash(git -C * rm *)",
-      "Bash(git -C * stage *)",
       "Bash(git -C * switch *)",
-      "Bash(git add *)",
       "Bash(git am *)",
       "Bash(git checkout *)",
       "Bash(git cherry-pick *)",
-      "Bash(git commit *)",
       "Bash(git filter-branch *)",
       "Bash(git init *)",
       "Bash(git merge *)",
-      "Bash(git push *)",
       "Bash(git rebase *)",
       "Bash(git reset *)",
       "Bash(git restore *)",
       "Bash(git revert *)",
       "Bash(git rm *)",
-      "Bash(git stage *)",
       "Bash(git switch *)"
     ],
     "defaultMode": "auto"
@@ -62,6 +54,16 @@
       }
     ],
     "PreToolUse": [
+      {
+        "matcher": "Bash|Monitor",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.dotfiles/claude/git-guard.sh || exit 2",
+            "timeout": 5
+          }
+        ]
+      },
       {
         "matcher": "AskUserQuestion|ExitPlanMode",
         "hooks": [
