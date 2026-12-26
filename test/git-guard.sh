@@ -13,7 +13,7 @@ guard() {
   echo $?
 }
 
-master=$home/git/master
+master=$home/git/mate
 other=$home/git/other
 newline='
 '
@@ -34,7 +34,7 @@ done
 
 for command in 'git add lib/a.ex' 'git add .github/a.yml' 'git add ../a' 'git add -u' 'git commit -am"Fix it"' \
   'git commit -m "Move to 1.2.3 -f :x"' 'git push' 'git push origin master' 'cd /x && git add a && git push'; do
-  expect_text 0 "$(guard "$master" "$command")" "Master may: $command"
+  expect_text 0 "$(guard "$master" "$command")" "Mate may: $command"
 done
 
 for command in 'git push --force' 'git push -f' 'git push -uf origin a' 'git push --force-with-lease' \
@@ -42,7 +42,7 @@ for command in 'git push --force' 'git push -f' 'git push -uf origin a' 'git pus
   'git push --tags' 'git push --follow-tags' 'git push origin v1.2.3' 'git push origin refs/tags/a' \
   'git push --mirror' 'git add -A' 'git add --all' 'git add .' 'git add ./' 'git add -f .env' \
   "git add '*'" 'git add :/' 'git -C /x add .' 'git add a && git push -f'; do
-  expect_text 2 "$(guard "$master" "$command")" "Master may not: $command"
+  expect_text 2 "$(guard "$master" "$command")" "Mate may not: $command"
 done
 
 expect_text 2 "$(guard '' 'git push')" 'no project counts as another'
