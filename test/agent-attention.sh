@@ -132,6 +132,10 @@ reset; prompt; ask; age; session busy; settle; expect working 'permitted, still 
 reset; prompt; ask; session busy -60; settle; expect blocked 'a question not noted yet'
 reset; prompt; event "done" Stop "$agent"; session busy -60; settle; expect background 'busy with a subagent'
 reset; session waiting -90; settle; expect '' 'a question you already saw'
+reset; session busy; settle; expect working 'a turn no hook tells of, as after a ! command'
+reset; prompt; event "done" Stop; age; session busy; settle; expect working 'or after one finished'
+reset; prompt; event "done" Stop; session busy -60; settle; expect "done" 'finished, not noted yet'
+reset; prompt; age; tmux_ select-window -t :2; event "done" Stop; session busy -60; settle; expect '' 'finished while you look, not noted yet'
 
 # The status line asks for them. With /bin/bash, as Claude Code runs it: on
 # macOS that is 3.2, which shellcheck does not check for
@@ -149,6 +153,7 @@ case $(status_line 2>&1) in
 esac
 expect_text yes "$shown" 'the status line shows'
 sleep 2; expect working 'and corrects the mark'
+reset; session busy; status_line > /dev/null 2>&1; sleep 2; expect working 'also a missing one'
 
 # OpenCode, which sends no JSON
 

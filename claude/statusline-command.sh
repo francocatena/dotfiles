@@ -31,8 +31,8 @@ IFS=$'\37' read -r model current_dir project_dir output_style context_used weekl
 # gave. Only when the session's name or the window's changed since the last
 # time, so a window that lost its name gets it back, and in the background
 if [[ -n $TMUX_PANE && -n $session_id ]]; then
-  IFS=$'\37' read -r agent_state agent_name seen <<< \
-    "$(tmux display-message -p -t "$TMUX_PANE" $'#{@agent}\37#{@agent-name}\37#{@claude-names}' 2> /dev/null)"
+  IFS=$'\37' read -r agent_name seen <<< \
+    "$(tmux display-message -p -t "$TMUX_PANE" $'#{@agent-name}\37#{@claude-names}' 2> /dev/null)"
   names="$session_id $session_name|$agent_name"
 
   if [[ $seen != "$names" ]]; then
@@ -43,9 +43,7 @@ if [[ -n $TMUX_PANE && -n $session_id ]]; then
 
   # Correct the window's mark for what no hook tells, a moment later, once the
   # session's status is noted
-  if [[ $agent_state == working || $agent_state == background || $agent_state == blocked ]]; then
-    (sleep 1; ~/.tmux/agent-attention.sh settle "$session_id") > /dev/null 2>&1 &
-  fi
+  (sleep 1; ~/.tmux/agent-attention.sh settle "$session_id") > /dev/null 2>&1 &
 fi
 
 # Solarized, as 24-bit colours

@@ -11,7 +11,8 @@
 #                                 correct the mark by the status Claude Code
 #                                 keeps in ~/.claude/sessions, for what no hook
 #                                 tells: a permission given to a slow command,
-#                                 background work that ended. The status line
+#                                 background work that ended, a turn started
+#                                 by a command of yours (!). The status line
 #                                 calls it. The status is undocumented: without
 #                                 it the mark just stays
 #
@@ -77,6 +78,7 @@ mark() {
 
 unmark() {
   tmux set-option -w -u -t "$TMUX_PANE" @agent 2>/dev/null
+  set_option @agent-since "$(date +%s)"
 }
 
 # Nothing to announce when you are already looking at the window
@@ -165,7 +167,7 @@ case $state in
     # Idle means that nothing goes on, in the background either
     case $status:$current in
       waiting:working|waiting:background) block ;;
-      busy:blocked) mark working ;;
+      busy:blocked|busy:done|busy:) mark working ;;
       shell:working|shell:blocked|shell:) mark background ;;
       idle:working|idle:blocked) unmark ;;
       idle:background) announce "done" ;;
