@@ -62,6 +62,7 @@ files() {
   # A second field links the file under another name
   echo claude/settings.json .claude/settings.json
   echo claude/statusline-command.sh .claude/statusline-command.sh
+  echo claude/git-guard.sh .claude/git-guard.sh
   echo claude/zai-agents.json .claude/zai-agents.json
   echo claude/CLAUDE.md .claude/CLAUDE.md
 
