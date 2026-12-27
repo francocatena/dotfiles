@@ -24,7 +24,11 @@
       "Bash(git restore *)",
       "Bash(git revert *)",
       "Bash(git rm *)",
-      "Bash(git switch *)"
+      "Bash(git switch *)",
+      "Read(~/.local/share/*-infra/**)",
+      "Read(~/git/*/infra/secrets/**)",
+      "Read(~/git/**/*.tfstate)",
+      "Read(~/git/**/*.tfstate.*)"
     ],
     "defaultMode": "auto"
   },
