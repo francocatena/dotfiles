@@ -3,6 +3,31 @@
   // The main agent plans, reviews and does the hard parts; the routine work
   // goes to the subagents below (see "Delegation" in AGENTS.md)
   "model": "zai-coding-plan/glm-5.4",
+  // Free models on strangers' machines, through a local gateway that can't
+  // spend (`antseed gateway start`). Whoever serves them can read the prompts:
+  // only for public code.
+  "providers": {
+    "antseed": {
+      "name": "AntSeed (public code only)",
+      "package": "@ai-sdk/openai-compatible",
+      "settings": {
+        "baseURL": "http://localhost:8379/v1",
+        "apiKey": "{file:~/.antseed/first-key.secret}",
+      },
+      "models": {
+        "glm-5.3-flash": {
+          "name": "GLM 5.3 Flash (free)",
+          "capabilities": { "tools": true },
+          "limit": { "context": 60000, "output": 8000 },
+        },
+        "deepseek-v4.1-flash": {
+          "name": "DeepSeek V4.1 Flash (free)",
+          "capabilities": { "tools": true },
+          "limit": { "context": 90000, "output": 8000 },
+        },
+      },
+    },
+  },
   "agents": {
     // Context compaction, where a good summary still matters
     "compaction": {
