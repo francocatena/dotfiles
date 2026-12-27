@@ -36,7 +36,7 @@ for file in $scripts; do
 done
 
 # The pulses: each second has one shade, the same every four
-for pulse in @pulse @pulse-background @pulse-shell; do
+for pulse in @pulse @pulse-background @pulse-shell @pulse-mate; do
   format=$(tmux_ show-options -gv "$pulse")
   second=0
   shades=
@@ -93,13 +93,20 @@ nav next urgent; expect_text 4 "$(current)" 'a blocked one before one done'
 nav next urgent; expect_text 5 "$(current)" 'then the other blocked'
 nav next urgent; expect_text 5 "$(current)" 'and no more: others done are not for you'
 tmux_ set-option -p -t :3 @mate 1
-nav next urgent; expect_text 5 "$(current)" 'nor Mate with nothing new'
-tmux_ set-option -w -t :3 @agent working
-nav next urgent; expect_text 5 "$(current)" 'nor at work'
-tmux_ set-option -w -t :3 @agent 'done'
-nav prev urgent; expect_text 3 "$(current)" 'Mate, once done'
-tmux_ set-option -w -t :3 @agent 'done'
-nav next urgent; expect_text 3 "$(current)" 'unless you are there'
+for state in '' working background 'done'; do
+  tmux_ select-window -t :5
+  tmux_ set-option -w -t :3 @agent "$state"
+  nav next urgent; expect_text 3 "$(current)" "then Mate, ${state:-idle}"
+  nav next urgent; expect_text 3 "$(current)" "unless you are there, ${state:-idle}"
+done
+tmux_ select-window -t :5
+nav prev urgent; expect_text 3 "$(current)" 'the previous one is Mate too'
+tmux_ split-window -t :3 'sleep 600'
+tmux_ select-window -t :5
+nav next urgent; expect_text 3 "$(current)" 'also with another pane active there'
+tmux_ select-window -t :5
+nav next mate; expect_text 3 "$(current)" 'and for the key of its own'
+tmux_ kill-pane -t :3
 tmux_ select-window -t :5
 tmux_ set-option -w -t :3 @agent 'done'
 tmux_ set-option -w -t :4 @agent blocked
@@ -117,23 +124,27 @@ tmux_ set-option -p -u -t :3 @mate
 tmux_ select-window -t :1
 nav next mate; expect_text 1 "$(current)" 'without Mate it stays'
 
-# The colour of each dot. Mate's differs only when it is done
+# The colour of each dot. Mate's is its own, unless it is blocked
 colour() { tmux_ display-message -p -t :2 '#{E:@state-colour}'; }
+violet() { case $(colour) in '#[fg=#2b476f]'|'#[fg=#4c5c99]'|'#[fg=#6c71c4]') echo yes ;; esac; }
 windows one two
 for pair in 'blocked:#[fg=#dc322f]' 'done:#[fg=#b58900]' ':#[fg=#586e75]'; do
   tmux_ set-option -w -t :2 @agent "${pair%%:*}"
   expect_text "${pair#*:}" "$(colour)" "the dot, ${pair%%:*}"
 done
+tmux_ set-option -w -t :2 @agent working
+expect_text '' "$(violet)" 'the dot, working'
 tmux_ set-option -p -t :2 @mate 1
-for pair in 'blocked:#[fg=#dc322f]' 'done:#[fg=#6c71c4]' ':#[fg=#586e75]'; do
+expect_text yes "$(violet)" "Mate's dot, working"
+tmux_ split-window -t :2 'sleep 600'
+expect_text yes "$(violet)" 'and with another pane active'
+for pair in 'blocked:#[fg=#dc322f]' 'done:#[fg=#6c71c4]' 'background:#[fg=#41558b]' ':#[fg=#41558b]'; do
   tmux_ set-option -w -t :2 @agent "${pair%%:*}"
   expect_text "${pair#*:}" "$(colour)" "Mate's dot, ${pair%%:*}"
+  expect_text "${pair%%:*}" "$(tmux_ display-message -p -t :2 '#{E:@state}')" "its state is the usual one, ${pair%%:*}"
 done
-tmux_ set-option -w -t :2 @agent 'done'
-expect_text 'done' "$(tmux_ display-message -p -t :2 '#{E:@state}')" 'its state is the usual one'
-tmux_ set-option -w -u -t :2 @agent
 tmux_ set-option -p -t :2 @shell 'done'
-expect_text '#[fg=#b58900]' "$(colour)" "a command done in Mate's window"
+expect_text '#[fg=#41558b]' "$(colour)" "a command done in Mate's window"
 
 windows one two three four five
 tmux_ set-option -w -t :1 @agent blocked

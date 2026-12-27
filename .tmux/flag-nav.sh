@@ -7,8 +7,8 @@
 #   blocked, done, working, background, shell
 #             what the dot on the tab shows (@state in .tmux.conf)
 #   mate      the session that coordinates the others (@mate), in any state
-#   urgent    another blocked window or, when there is none, Mate's if it is
-#             done: the others that are done are for Mate to look at
+#   urgent    another blocked window or, when there is none, Mate's, in any
+#             state: the others that are done are for Mate to look at
 #
 # Without a kind: every window that wants you, which is flagged, blocked or done.
 
@@ -21,7 +21,7 @@ case $kind in
   flagged) wanted='#{@flagged}' ;;
   blocked|done|working|background|shell) wanted="#{==:#{E:@state},$kind}" ;;
   mate) wanted='#{?#{P:#{@mate}},1,}' ;;
-  urgent) wanted="#{?#{!=:#{window_index},$current},#{?#{E:@mate-done},mate,#{E:@state}},}" ;;
+  urgent) wanted="#{?#{!=:#{window_index},$current},#{?#{==:#{E:@state},blocked},blocked,#{?#{P:#{@mate}},mate,}},}" ;;
   *) wanted='#{||:#{@flagged},#{m/r:^(blocked|done)$,#{E:@state}}}' ;;
 esac
 

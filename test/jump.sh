@@ -79,9 +79,9 @@ expect_soon 5 'then to the next' current
 press n
 expect_soon 5 'and not to the yellow' current
 ready 'after the last red'
-tmux_ set-option -p -t :2 @mate 1
+tmux_ set-option -p -t :3 @mate 1
 press C-a t n
-expect_soon 2 'but to Mate, when it is done' current
+expect_soon 3 'but to Mate, at work' current
 ready 'after Mate'
 
 kinds working working blocked

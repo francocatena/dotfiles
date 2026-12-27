@@ -42,7 +42,7 @@ if [[ -n $TMUX_PANE && -n $session_id ]]; then
   fi
 
   # Mate, the session that coordinates the others, is the one opened in
-  # ~/git/mate, as for git-guard.sh: tmux gives it a colour and a key
+  # ~/git/mate, as for git-guard.sh: tmux gives it a colour and keys
   if [[ $project_dir == "$HOME/git/mate" ]]; then
     [[ -n $mate ]] || tmux set-option -p -t "$TMUX_PANE" @mate 1 2> /dev/null
   elif [[ -n $mate ]]; then
