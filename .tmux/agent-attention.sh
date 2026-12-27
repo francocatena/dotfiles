@@ -12,9 +12,10 @@
 #                                 keeps in ~/.claude/sessions, for what no hook
 #                                 tells: a permission given to a slow command,
 #                                 background work that ended, a turn started
-#                                 by a command of yours (!). The status line
-#                                 calls it. The status is undocumented: without
-#                                 it the mark just stays
+#                                 by a command of yours (!), a question you
+#                                 cancelled or a permission you denied. The
+#                                 status line calls it. The status is
+#                                 undocumented: without it the mark just stays
 #
 # Add "hook" when called from a Claude Code hook. Its JSON on stdin tells:
 #
@@ -74,6 +75,7 @@ set_option() {
 mark() {
   set_option @agent "$1"
   set_option @agent-since "$(date +%s)"
+  set_option @agent-pane "$TMUX_PANE"
 }
 
 unmark() {
@@ -81,7 +83,14 @@ unmark() {
   set_option @agent-since "$(date +%s)"
 }
 
-# Nothing to announce when you are already looking at the window
+# Whether the mark is of an agent in another pane of the window
+others() {
+  owner=$(option @agent-pane)
+  [ -n "$owner" ] && [ "$owner" != "$TMUX_PANE" ]
+}
+
+# Nothing to announce when you are already looking at the window. A question is
+# no announcement: it is there until you answer
 announce() {
   watching=$(tmux display-message -p -t "$TMUX_PANE" \
     '#{&&:#{window_active},#{session_attached}}' 2>/dev/null)
@@ -93,19 +102,21 @@ block() {
   [ "$current" = blocked ] || set_option @agent-before "$current"
   set_option @agent-blocker "$who"
   set_option @agent-blocker-call "$call"
-  announce blocked
+  mark blocked
 }
 
 # The status of a session, if it is at least as new as the mark: a prompt marks
 # the window before Claude Code notes it is busy. While it waits for you the
 # age says nothing, as the mark may be the wrong one, but give an answer just
-# given a moment to be noted
+# given a moment to be noted. Nor does it for a block of a while ago: a session
+# that does not wait has nothing to answer
 session_status() {
   cat ~/.claude/sessions/*.json 2>/dev/null |
-    jq -r --arg id "$1" --argjson since "$(option @agent-since | grep . || echo 0)" '
+    jq -r --arg id "$1" --arg current "$current" --argjson since "$(option @agent-since | grep . || echo 0)" '
       select(.sessionId == $id)
       | select(if .status == "waiting" then now - $since >= 2
-               else .statusUpdatedAt >= $since * 1000 end)
+               else .statusUpdatedAt >= $since * 1000
+                 or ($current == "blocked" and now - $since >= 10) end)
       | .status' 2>/dev/null | tail -n 1
 }
 
@@ -151,7 +162,7 @@ case $state in
     fi
     ;;
   clear)
-    unmark
+    others || unmark
     # Set by the status line, which is gone too
     tmux set-option -p -u -t "$TMUX_PANE" @mate 2>/dev/null
     ;;
@@ -166,9 +177,13 @@ case $state in
     status=$(session_status "${2:-}")
     current=$(option @agent)
 
+    # Leave another agent's mark alone, unless this one waits for you
+    [ -n "$current" ] && [ "$status" != waiting ] && others && exit 0
+
     # Idle means that nothing goes on, in the background either
     case $status:$current in
-      waiting:working|waiting:background) block ;;
+      waiting:blocked) ;;
+      waiting:*) block ;;
       busy:blocked|busy:done|busy:) mark working ;;
       shell:working|shell:blocked|shell:) mark background ;;
       idle:working|idle:blocked) unmark ;;

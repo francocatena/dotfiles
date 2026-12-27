@@ -91,7 +91,10 @@ tmux_ set-option -w -t :4 @agent blocked
 tmux_ set-option -w -t :5 @agent blocked
 nav next urgent; expect_text 4 "$(current)" 'a blocked one before one done'
 nav next urgent; expect_text 5 "$(current)" 'then the other blocked'
-nav next urgent; expect_text 5 "$(current)" 'and no more: others done are not for you'
+nav next urgent; expect_text 4 "$(current)" 'and around: others done are not for you'
+tmux_ set-option -w -u -t :5 @agent
+nav next urgent; expect_text 4 "$(current)" 'and no more'
+tmux_ set-option -w -u -t :4 @agent
 tmux_ set-option -p -t :3 @mate 1
 for state in '' working background 'done'; do
   tmux_ select-window -t :5
@@ -107,12 +110,21 @@ nav next urgent; expect_text 3 "$(current)" 'also with another pane active there
 tmux_ select-window -t :5
 nav next mate; expect_text 3 "$(current)" 'and for the key of its own'
 tmux_ kill-pane -t :3
-tmux_ select-window -t :5
-tmux_ set-option -w -t :3 @agent 'done'
-tmux_ set-option -w -t :4 @agent blocked
-nav next urgent; expect_text 4 "$(current)" 'a blocked one before Mate'
+# They stay blocked, as none is answered: each of them, then Mate, and again
+tmux_ set-option -w -t :2 @agent blocked
+tmux_ set-option -w -t :5 @agent blocked
+tmux_ select-window -t :4
+walk() { for _ in 1 2 3 4; do nav "$1" urgent; current; done | paste -s -d ' ' -; }
+expect_text '2 5 3 2' "$(walk next)" 'every blocked one, then Mate'
+tmux_ select-window -t :4
+expect_text '5 2 3 5' "$(walk prev)" 'and backwards'
 tmux_ set-option -w -t :3 @agent blocked
-nav next urgent; expect_text 3 "$(current)" 'Mate, blocked, is one of them'
+tmux_ select-window -t :4
+expect_text '2 3 5 2' "$(walk next)" 'Mate, blocked, is one of them'
+tmux_ set-option -w -u -t :2 @agent
+tmux_ set-option -w -u -t :5 @agent
+tmux_ select-window -t :4
+nav next urgent
 nav next mate; expect_text 3 "$(current)" 'to Mate, already there'
 tmux_ select-window -t :1
 nav next mate; expect_text 3 "$(current)" 'to Mate, whatever it does'

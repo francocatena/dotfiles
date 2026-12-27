@@ -77,11 +77,11 @@ expect_soon 4 'n goes to the first red' current
 press n
 expect_soon 5 'then to the next' current
 press n
-expect_soon 5 'and not to the yellow' current
+expect_soon 4 'and around, not to the yellow' current
 ready 'after the last red'
 tmux_ set-option -p -t :3 @mate 1
-press C-a t n
-expect_soon 3 'but to Mate, at work' current
+press C-a t n n
+expect_soon 3 'or to Mate, at work, though none was answered' current
 ready 'after Mate'
 
 kinds working working blocked

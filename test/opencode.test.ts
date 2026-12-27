@@ -155,6 +155,24 @@ test("an interrupt of yours clears, another one is news", () => {
   expect(marks()).toBe("clear done")
 })
 
+test("what a session asked goes with it", () => {
+  start(attention)
+  app.emit("permission.asked", { id: "p1", sessionID: "child" })
+  app.emit("form.created", { form: { id: "f1", sessionID: "main" } })
+  app.emit("session.execution.interrupted", { sessionID: "child", reason: "user" })
+  expect(marks()).toBe("blocked blocked")
+  app.emit("session.execution.failed", { sessionID: "main" })
+  expect(marks()).toBe("blocked blocked working done")
+})
+
+test("an interrupt of yours leaves no question behind", () => {
+  start(attention)
+  app.emit("permission.asked", { id: "p1", sessionID: "child" })
+  app.emit("session.execution.interrupted", { sessionID: "main", reason: "user" })
+  app.emit("session.execution.started", { sessionID: "main" })
+  expect(marks()).toBe("blocked clear working")
+})
+
 test("leaving clears the mark and stops listening", () => {
   start(attention)
   stop?.()

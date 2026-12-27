@@ -79,4 +79,15 @@ for command in vim 'EDITOR=x vim' zshconfig claude 'ZAI_API_KEY=x claude-zai'; d
   sleep 1.3
 done
 
+# A killed agent leaves its mark behind, until the prompt is back
+agent() { tmux_ display-message -p -t :2 "#{@agent}"; }
+# shellcheck disable=SC2016
+printf '"$HOME"/.tmux/agent-attention.sh blocked\nsleep 1\nkill -9 $$\n' > "$home/stubs/claude"
+type_ claude
+expect_soon blocked 'claude asks' agent
+expect_soon '' 'killed, its mark goes' agent
+tmux_ set-option -w -t :2 @agent blocked
+type_ 'sleep 0.1'
+sleep 1; expect_text blocked "$(agent)" 'after other commands the mark is left alone'
+
 report

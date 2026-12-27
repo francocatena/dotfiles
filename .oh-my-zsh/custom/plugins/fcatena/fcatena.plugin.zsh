@@ -95,12 +95,19 @@ if [[ -n $TMUX_PANE ]]; then
     # for the command come before it
     local words=(${(z)3})
     while [[ $words[1] == [A-Za-z_]*=* ]]; do shift words; done
+    [[ $words[1] == (claude|claude-zai|opencode|fg) ]] && _tmux_activity_agent=1
     (( ${_tmux_activity_ignore[(Ie)$words[1]]} )) && return
     _tmux_activity_busy=1
     tmux set-option -p -t "$TMUX_PANE" @shell working 2> /dev/null
   }
 
   _tmux_activity_precmd() {
+    # Back at the prompt: an agent that was killed could not clear its mark
+    if (( ${+_tmux_activity_agent} )); then
+      unset _tmux_activity_agent
+      ~/.tmux/agent-attention.sh clear &> /dev/null
+    fi
+
     (( ${+_tmux_activity_busy} )) || return
     unset _tmux_activity_busy
     tmux if-shell -F -t "$TMUX_PANE" '#{&&:#{window_active},#{session_attached}}' \
