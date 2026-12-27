@@ -31,14 +31,22 @@ IFS=$'\37' read -r model current_dir project_dir output_style context_used weekl
 # gave. Only when the session's name or the window's changed since the last
 # time, so a window that lost its name gets it back, and in the background
 if [[ -n $TMUX_PANE && -n $session_id ]]; then
-  IFS=$'\37' read -r agent_name seen <<< \
-    "$(tmux display-message -p -t "$TMUX_PANE" $'#{@agent-name}\37#{@claude-names}' 2> /dev/null)"
+  IFS=$'\37' read -r agent_name seen mate <<< \
+    "$(tmux display-message -p -t "$TMUX_PANE" $'#{@agent-name}\37#{@claude-names}\37#{@mate}' 2> /dev/null)"
   names="$session_id $session_name|$agent_name"
 
   if [[ $seen != "$names" ]]; then
     tmux set-option -p -t "$TMUX_PANE" @claude-names "$names" 2> /dev/null
     jq -n --arg transcript "$transcript" '{transcript_path: $transcript}' |
       ~/.tmux/agent-title.sh hook > /dev/null 2>&1 &
+  fi
+
+  # Mate, the session that coordinates the others, is the one opened in
+  # ~/git/mate, as for git-guard.sh: tmux gives it a colour and a key
+  if [[ $project_dir == "$HOME/git/mate" ]]; then
+    [[ -n $mate ]] || tmux set-option -p -t "$TMUX_PANE" @mate 1 2> /dev/null
+  elif [[ -n $mate ]]; then
+    tmux set-option -p -u -t "$TMUX_PANE" @mate 2> /dev/null
   fi
 
   # Correct the window's mark for what no hook tells, a moment later, once the

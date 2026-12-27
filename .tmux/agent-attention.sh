@@ -152,6 +152,8 @@ case $state in
     ;;
   clear)
     unmark
+    # Set by the status line, which is gone too
+    tmux set-option -p -u -t "$TMUX_PANE" @mate 2>/dev/null
     ;;
   interrupt)
     unmark

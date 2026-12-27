@@ -91,13 +91,54 @@ tmux_ set-option -w -t :4 @agent blocked
 tmux_ set-option -w -t :5 @agent blocked
 nav next urgent; expect_text 4 "$(current)" 'a blocked one before one done'
 nav next urgent; expect_text 5 "$(current)" 'then the other blocked'
-nav next urgent; expect_text 2 "$(current)" 'then the one done'
-nav next urgent; expect_text 2 "$(current)" 'and no more'
-tmux_ set-option -w -t :2 @agent blocked
-tmux_ set-option -p -t :3 @shell 'done'
-nav next urgent; expect_text 3 "$(current)" 'not the one you are in, a command done counts'
+nav next urgent; expect_text 5 "$(current)" 'and no more: others done are not for you'
+tmux_ set-option -p -t :3 @mate 1
+nav next urgent; expect_text 5 "$(current)" 'nor Mate with nothing new'
+tmux_ set-option -w -t :3 @agent working
+nav next urgent; expect_text 5 "$(current)" 'nor at work'
+tmux_ set-option -w -t :3 @agent 'done'
+nav prev urgent; expect_text 3 "$(current)" 'Mate, once done'
+tmux_ set-option -w -t :3 @agent 'done'
+nav next urgent; expect_text 3 "$(current)" 'unless you are there'
+tmux_ select-window -t :5
+tmux_ set-option -w -t :3 @agent 'done'
+tmux_ set-option -w -t :4 @agent blocked
+nav next urgent; expect_text 4 "$(current)" 'a blocked one before Mate'
+tmux_ set-option -w -t :3 @agent blocked
+nav next urgent; expect_text 3 "$(current)" 'Mate, blocked, is one of them'
+nav next mate; expect_text 3 "$(current)" 'to Mate, already there'
+tmux_ select-window -t :1
+nav next mate; expect_text 3 "$(current)" 'to Mate, whatever it does'
+tmux_ move-window -s :3 -t :9
+tmux_ select-window -t :1
+nav next mate; expect_text 9 "$(current)" 'and wherever its tab is'
+tmux_ move-window -s :9 -t :3
+tmux_ set-option -p -u -t :3 @mate
+tmux_ select-window -t :1
+nav next mate; expect_text 1 "$(current)" 'without Mate it stays'
+
+# The colour of each dot. Mate's differs only when it is done
+colour() { tmux_ display-message -p -t :2 '#{E:@state-colour}'; }
+windows one two
+for pair in 'blocked:#[fg=#dc322f]' 'done:#[fg=#b58900]' ':#[fg=#586e75]'; do
+  tmux_ set-option -w -t :2 @agent "${pair%%:*}"
+  expect_text "${pair#*:}" "$(colour)" "the dot, ${pair%%:*}"
+done
+tmux_ set-option -p -t :2 @mate 1
+for pair in 'blocked:#[fg=#dc322f]' 'done:#[fg=#6c71c4]' ':#[fg=#586e75]'; do
+  tmux_ set-option -w -t :2 @agent "${pair%%:*}"
+  expect_text "${pair#*:}" "$(colour)" "Mate's dot, ${pair%%:*}"
+done
+tmux_ set-option -w -t :2 @agent 'done'
+expect_text 'done' "$(tmux_ display-message -p -t :2 '#{E:@state}')" 'its state is the usual one'
+tmux_ set-option -w -u -t :2 @agent
+tmux_ set-option -p -t :2 @shell 'done'
+expect_text '#[fg=#b58900]' "$(colour)" "a command done in Mate's window"
+
+windows one two three four five
 tmux_ set-option -w -t :1 @agent blocked
 tmux_ set-option -w -t :2 @agent blocked
+tmux_ select-window -t :3
 nav prev urgent; expect_text 2 "$(current)" 'the previous blocked'
 
 expect_match '*switch-client -T jump' "$(tmux_ list-keys -T prefix t)" 'prefix-t starts the jump mode'
@@ -110,6 +151,8 @@ for pair in r:blocked y:done g:working c:background b:shell f:flagged n:urgent; 
   expect_match "*-r*flag-nav.sh next $kind*" "$(tmux_ list-keys -T jump "$key")" "jump mode, $key"
   expect_match "*-r*flag-nav.sh prev $kind*" "$(tmux_ list-keys -T jump "$upper")" "jump mode, $upper"
 done
+
+expect_match '*-r*flag-nav.sh next mate*' "$(tmux_ list-keys -T jump m)" 'jump mode, m'
 
 # Bringing windows together
 

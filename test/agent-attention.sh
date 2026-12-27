@@ -140,8 +140,9 @@ reset; prompt; age; tmux_ select-window -t :2; event "done" Stop; session busy -
 # The status line asks for them. With /bin/bash, as Claude Code runs it: on
 # macOS that is 3.2, which shellcheck does not check for
 
+# status_line [PROJECT]
 status_line() {
-  printf '{"session_id":"s1","session_name":"","model":{"display_name":"Opus"},"workspace":{"current_dir":"/tmp"}}' |
+  printf '{"session_id":"s1","session_name":"","model":{"display_name":"Opus"},"workspace":{"current_dir":"/tmp","project_dir":"%s"}}' "${1:-/tmp}" |
     TMPDIR=$home TMUX=$socket,1,0 TMUX_PANE=$pane COLUMNS=80 /bin/bash claude/statusline-command.sh
 }
 
@@ -154,6 +155,17 @@ esac
 expect_text yes "$shown" 'the status line shows'
 sleep 2; expect working 'and corrects the mark'
 reset; session busy; status_line > /dev/null 2>&1; sleep 2; expect working 'also a missing one'
+
+# It also tells Mate, by its project
+
+mate() { tmux_ show-options -pqv -t :2 @mate; }
+status_line > /dev/null 2>&1; expect_text '' "$(mate)" 'another project is not Mate'
+status_line "$home/git/mate" > /dev/null 2>&1; expect_text 1 "$(mate)" 'Mate'
+status_line "$home/git/mate" > /dev/null 2>&1; expect_text 1 "$(mate)" 'still Mate'
+event "done" Stop; expect_text 1 "$(mate)" 'Mate, done'
+status_line "$home/git/mate-two" > /dev/null 2>&1; expect_text '' "$(mate)" 'a session of another project follows'
+status_line "$home/git/mate" > /dev/null 2>&1
+event clear SessionEnd; expect_text '' "$(mate)" 'Mate ends'
 
 # OpenCode, which sends no JSON
 

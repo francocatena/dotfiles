@@ -61,7 +61,7 @@ done
 
 # Whatever comes first
 kinds blocked
-for pair in 1:1 x:x Space: Escape:'^[' Up:'^[[A' m:m; do
+for pair in 1:1 x:x Space: Escape:'^[' Up:'^[[A' k:k; do
   tmux_ select-window -t :1
   tmux_ set-option -w -t :2 @agent blocked
   press C-a t r
@@ -77,8 +77,25 @@ expect_soon 4 'n goes to the first red' current
 press n
 expect_soon 5 'then to the next' current
 press n
-expect_soon 2 'then to the yellow' current
-ready 'after the yellow'
+expect_soon 5 'and not to the yellow' current
+ready 'after the last red'
+tmux_ set-option -p -t :2 @mate 1
+press C-a t n
+expect_soon 2 'but to Mate, when it is done' current
+ready 'after Mate'
+
+kinds working working blocked
+tmux_ set-option -p -t :3 @mate 1
+press C-a t m
+expect_soon 3 'm goes to Mate' current
+press p
+expect_soon 1 'and p back' current
+press r
+expect_soon 4 'a jump' current
+press m
+expect_soon 3 'and to Mate right away' current
+press Enter
+expect_soon '^M' 'and Enter is typed there' screen
 
 # Back to the window you were in
 kinds working working blocked
