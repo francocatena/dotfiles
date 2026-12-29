@@ -10,6 +10,9 @@ const POLL_MS = 60_000
 const BAR_WIDTH = 10
 const WARN_AT = 75
 const CRITICAL_AT = 90
+const WEEK_MS = 7 * 86_400_000
+// In points: how far ahead of an even use of the week is only a warning
+const DAY_SHARE = 100 / 7
 
 type Limit = {
   type?: string
@@ -68,7 +71,8 @@ async function fetchQuota(key: string): Promise<Quota> {
   // The shorter window always has the smaller allowance, whatever order they come in.
   const windows = (credits.length > 0 ? credits : data.limits).filter(counted).sort((a: Limit, b: Limit) => a.usage - b.usage)
   if (windows.length < 2) throw new Error("Z.ai returned fewer than two windows")
-  return { level: data.level, windows: [windows[0], windows[1]] }
+  const whole = (limit: Limit) => ({ ...limit, percentage: Math.floor(limit.percentage) })
+  return { level: data.level, windows: [whole(windows[0]), whole(windows[1])] }
 }
 
 // The monitor API reads these timestamps as Asia/Shanghai wall-clock time, whatever this machine's zone is.
@@ -165,6 +169,16 @@ function span(ms: number) {
   return `${mins}m`
 }
 
+// Points the week's use is off an even one, the share of its seven days already gone. Rounded here, so
+// that its colour is of the number shown.
+function offEven(limit: Limit, at: number) {
+  const left = (limit.nextResetTime ?? 0) - at
+  if (left <= 0) return undefined
+  return Math.round(limit.percentage - 100 * Math.max(0, 1 - left / WEEK_MS))
+}
+
+const signed = (points: number) => `${points > 0 ? "+" : ""}${points}%`
+
 export default Plugin.define({
   id: "zai-quota.cli",
   setup(context) {
@@ -178,6 +192,12 @@ export default Plugin.define({
       if (percentage >= WARN_AT) return feedback.warning.base
       return muted
     }
+    const pace = (off: number) => {
+      const feedback = context.theme.text.feedback
+      if (off > DAY_SHARE) return feedback.error.base
+      if (off > 0) return feedback.warning.base
+      return feedback.success.base
+    }
 
     const footer = () => {
       const current = tracker.quota()
@@ -186,10 +206,11 @@ export default Plugin.define({
       const at = now()
       // An idle 5-hour window has no reset time yet: its five hours start on the first use.
       const hours = short.nextResetTime ? span(short.nextResetTime - at) : "5h"
-      const days = long.nextResetTime ? ` (${span(long.nextResetTime - at)})` : ""
+      const off = offEven(long, at)
       return (
         <text fg={tone(Math.max(short.percentage, long.percentage))}>
-          {`GLM 5h ${short.percentage}% (${hours}) · wk ${long.percentage}%${days}`}
+          {`GLM 5h ${short.percentage}% (${hours}) · wk ${long.percentage}%`}
+          {off !== undefined && <span style={{ fg: pace(off) }}>{` ${signed(off)} (${span(long.nextResetTime! - at)})`}</span>}
         </text>
       )
     }
@@ -197,7 +218,7 @@ export default Plugin.define({
     context.ui.slot({ append: "home.footer.status", render: footer })
 
     // Two short lines per window: the dialog is sixty columns wide, whatever the terminal's.
-    const windowRows = (label: string, limit: Limit) => {
+    const windowRows = (label: string, limit: Limit, off?: number) => {
       const color = tone(limit.percentage)
       const until = limit.nextResetTime ? limit.nextResetTime - Date.now() : undefined
       const resets = until === undefined ? "5h after first use" : `${until > 86_400_000 ? dayClock(limit.nextResetTime) : clock(limit.nextResetTime)}, in ${span(until)}`
@@ -208,6 +229,7 @@ export default Plugin.define({
             <text fg={muted}>{label.padEnd(8)}</text>
             <text>{`${grouped(limit.currentValue)} of ${grouped(limit.usage)} used`.padEnd(24)}</text>
             <text fg={color}>{`${share} ${bar(limit.percentage)}`}</text>
+            {off !== undefined && <text fg={pace(off)}>{` ${signed(off)}`}</text>}
           </box>
           <text fg={muted}>{`${" ".repeat(8)}${grouped(limit.remaining)} left · resets ${resets}`}</text>
         </box>
@@ -238,7 +260,7 @@ export default Plugin.define({
           {current ? (
             <box flexDirection="column">
               {windowRows("5-hour", current.windows[0])}
-              {windowRows("Week", current.windows[1])}
+              {windowRows("Week", current.windows[1], offEven(current.windows[1], Date.now()))}
             </box>
           ) : (
             <text fg={muted}>{tracker.error() ?? "Reading the plan quota…"}</text>

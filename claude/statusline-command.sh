@@ -1,12 +1,13 @@
 #!/bin/bash
 # Claude Code status line, in Solarized colours like tmux and Vim:
 #
-#   dotfiles › .tmux  ⎇ master +1 ~2 ?1 ↑1      Opus 5.5 · Concise  ━━━━━━━━━━ 15%  7d 9% (2d5h)
-#   dotfiles › .tmux  ⎇ master +1 ~2 ?1 ↑1   glm-5.4[1m] · Concise  ━━━━━━━━━━ 15%  Z.ai 5h 12%  7d 30%
+#   dotfiles › .tmux  ⎇ master +1 ~2 ?1 ↑1      Opus 5.5 · Concise  ━━━━━━━━━━ 15%  7d 43% -18% (2d16h)
+#   dotfiles › .tmux  ⎇ master +1 ~2 ?1 ↑1   glm-5.4[1m] · Concise  ━━━━━━━━━━ 15%  Z.ai 5h 12% (4h)  7d 30% +5% (5d6h)
 #
 # Left the folder and git state, right the model, the context used and the
-# weekly limit used with the time left until it resets, or on Z.ai its 5-hour
-# and weekly plan windows. Claude Code sends the session as JSON on stdin.
+# weekly limit used, how far that is from an even use and the time left until it
+# resets, or on Z.ai its 5-hour and weekly plan windows. Claude Code sends the
+# session as JSON on stdin.
 
 # Character counts below must see ━ as one character, not three bytes
 export LC_ALL=en_US.UTF-8
@@ -165,37 +166,37 @@ countdown() {
   (( $1 > $2 )) && printf ' %s(%s)%s' "$3" "$(span $(( ($1 - $2 + 59) / 60 )))" "$reset"
 }
 
-# pace USED LEFT: colour for a percentage of the week used with so many seconds
-# left of it. Even use, the same share of both, is calm; ahead of it by up to a
-# day is a warning, and by more is alarming
-pace() {
-  local week=604800 day=86400
-  local ahead=$(( $1 * week / 100 - (week - $2) ))
+# week USED RESETS NOW: the percentage of the week used, how many points it is
+# off an even use, the same share of both, and the time left. Even or behind is
+# calm, ahead by up to a day's share is a warning, and by more is alarming. The
+# colour is of the number shown, so that both tell the same
+week() {
+  local week=604800 left=$(( ${2:-0} - $3 )) elapsed off colour=$green
+  printf '  %s7d %s%s%%%s' "$base01" "$(level "$1")" "$1" "$reset"
+  (( left > 0 )) || return
 
-  if (( ahead > day )); then
-    printf '%s' "$red"
-  elif (( ahead > 0 )); then
-    printf '%s' "$yellow"
-  else
-    printf '%s' "$green"
+  elapsed=$(( left < week ? week - left : 0 ))
+  # Rounded: the hundred keeps it positive, as bash cuts towards zero
+  off=$(( ((100 + $1) * week - elapsed * 100 + week / 2) / week - 100 ))
+
+  if (( off * 7 > 100 )); then
+    colour=$red
+  elif (( off > 0 )); then
+    colour=$yellow
   fi
+
+  (( off > 0 )) && off=+$off
+  printf ' %s%s%%%s%s' "$colour" "$off" "$reset" "$(countdown "$2" "$3" "$colour")"
 }
 
-# Weekly limit used, and when it resets, as each account has its own week
-if [[ -n $weekly_used ]]; then
-  right+="  ${base01}7d $(level "$weekly_used")${weekly_used}%${reset}"
-
-  if [[ -n $weekly_resets ]]; then
-    now=$(date +%s)
-    right+=$(countdown "$weekly_resets" "$now" "$(pace "$weekly_used" $(( weekly_resets - now )))")
-  fi
-fi
+# Weekly limit used, each account with its own week
+[[ -n $weekly_used ]] && right+=$(week "$weekly_used" "$weekly_resets" "$(date +%s)")
 
 # Z.ai plan usage, its 5-hour and weekly windows. Z.ai sends no limits with its
 # responses, so they come from its usage monitor, too slow to wait for on every
 # render: a background fetch refreshes a cache at most once a minute, and up to
 # an hour old, the cache is shown. Its line: when a fetch was last attempted,
-# when usage last arrived, the two percentages, when the 5-hour window resets
+# when usage last arrived, the two percentages, when the two windows reset
 zai_store() {
   printf '%s\n' "$*" > "$zai_cache.$$" && mv -f "$zai_cache.$$" "$zai_cache"
 }
@@ -210,32 +211,31 @@ zai_refresh() {
       | (if ($credits | length) > 0 then $credits else $all end)
       | map(select([.usage, .currentValue, .remaining, .percentage] | all(type == "number")))
       | sort_by(.usage) | select(length >= 2)
-      | "\(.[0].percentage) \(.[1].percentage) \(((.[0].nextResetTime // 0) / 1000 | floor))"')
+      | "\(.[0].percentage | floor) \(.[1].percentage | floor) \(((.[0].nextResetTime // 0) / 1000 | floor)) \(((.[1].nextResetTime // 0) / 1000 | floor))"')
 
-  [[ $windows =~ ^[0-9.]+[[:space:]][0-9.]+[[:space:]][0-9]+$ ]] || return
-  read -r five week resets <<< "$windows"
-  zai_store "$1" "$(date +%s)" "$five" "$week" "$resets"
+  [[ $windows =~ ^[0-9]+[[:space:]][0-9]+[[:space:]][0-9]+[[:space:]][0-9]+$ ]] || return
+  read -r five week resets week_resets <<< "$windows"
+  zai_store "$1" "$(date +%s)" "$five" "$week" "$resets" "$week_resets"
 }
 
 if [[ -z $weekly_used && $ANTHROPIC_BASE_URL == *://api.z.ai/* && -n $ZAI_API_KEY ]]; then
   zai_cache=$HOME/Library/Caches/claude/zai-quota
   [[ -d $HOME/Library ]] || zai_cache=${XDG_CACHE_HOME:-$HOME/.cache}/claude/zai-quota
 
-  attempted=0 fetched=0 five='' week='' resets=0
-  [[ -r $zai_cache ]] && read -r attempted fetched five week resets < "$zai_cache"
-  [[ $attempted$fetched$five$week$resets =~ ^[0-9.]*$ ]] || attempted=0 fetched=0 five='' week='' resets=0
+  attempted=0 fetched=0 five='' week='' resets=0 week_resets=0
+  [[ -r $zai_cache ]] && read -r attempted fetched five week resets week_resets < "$zai_cache"
+  [[ $attempted$fetched$five$week$resets$week_resets =~ ^[0-9]*$ ]] || attempted=0 fetched=0 five='' week='' resets=0 week_resets=0
   now=$(date +%s)
 
   # The stamp keeps concurrent renders from each starting a fetch
   if (( now - attempted >= 60 )); then
     mkdir -p "${zai_cache%/*}"
-    zai_store "$now" "$fetched" "$five" "$week"
+    zai_store "$now" "$fetched" "$five" "$week" "$resets" "$week_resets"
     zai_refresh "$now" > /dev/null 2>&1 < /dev/null &
   fi
 
   if [[ -n $five && -n $week ]] && (( now - fetched < 3600 )); then
-    five=${five%.*} week=${week%.*}
-    right+="  ${base01}Z.ai${reset} 5h $(level "$five")${five}%${reset}$(countdown "$resets" "$now" "$base01")  ${base01}7d $(level "$week")${week}%${reset}"
+    right+="  ${base01}Z.ai${reset} 5h $(level "$five")${five}%${reset}$(countdown "$resets" "$now" "$base01")$(week "$week" "$week_resets" "$now")"
   fi
 fi
 

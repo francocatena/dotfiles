@@ -72,7 +72,7 @@ function opencode() {
           message: { list: (id: string) => app.messages[id] ?? [] },
         },
       },
-      theme: { text: { muted: "muted", feedback: { error: { base: "error" }, warning: { base: "warning" } } } },
+      theme: { text: { muted: "muted", feedback: { error: { base: "error" }, warning: { base: "warning" }, success: { base: "success" } } } },
       ui: {
         router: { current: () => app.route },
         slot: ({ append, render }: any) => (app.slots[append] = render),
@@ -284,6 +284,8 @@ async function startQuota() {
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 5))
 const footer = () => app.slots["prompt.footer.status"]()
+const shownIn = (node: any) => [node.props.children].flat().filter(Boolean)
+const footerText = () => shownIn(footer()).map(text).join("")
 
 beforeEach(() => {
   requests = []
@@ -310,7 +312,7 @@ beforeEach(() => {
 
 test("the footer shows both windows, the shorter first", async () => {
   await startQuota()
-  expect(text(footer())).toBe("GLM 5h 12% (2h1m) · wk 30% (2d2h)")
+  expect(footerText()).toBe("GLM 5h 12% (2h1m) · wk 30% -40% (2d2h)")
   expect(footer().props.fg).toBe("muted")
   expect(requests.map(({ key }) => key)).toEqual(["test-key"])
 })
@@ -318,7 +320,7 @@ test("the footer shows both windows, the shorter first", async () => {
 test("other kinds of limits are left out, and an idle window has no reset", async () => {
   limits = [{ type: "OTHER", usage: 1, currentValue: 0, remaining: 1, percentage: 99 }, limit(20_000, 30), limit(1_000, 0)]
   await startQuota()
-  expect(text(footer())).toBe("GLM 5h 0% (5h) · wk 30%")
+  expect(footerText()).toBe("GLM 5h 0% (5h) · wk 30%")
 })
 
 test("the footer's colour follows the fuller window", async () => {
@@ -328,6 +330,42 @@ test("the footer's colour follows the fuller window", async () => {
     expect(footer().props.fg).toBe(colour)
     stop?.()
   }
+})
+
+test("the week's use is told against an even one, half of it at 84 hours", async () => {
+  const minute = 60_000
+  for (const [percentage, left, off, colour] of [
+    [50, 84 * HOUR, "0%", "success"],
+    [50, 84 * HOUR + 50 * minute, "0%", "success"],
+    [50, 84 * HOUR + 51 * minute, "+1%", "warning"],
+    [50, 84 * HOUR + 1_461 * minute, "+14%", "warning"],
+    [50, 84 * HOUR + 1_462 * minute, "+15%", "error"],
+    [30, 84 * HOUR, "-20%", "success"],
+    [0, 7 * 24 * HOUR, "0%", "success"],
+  ] as const) {
+    limits = [limit(1_000, 1), limit(20_000, percentage, left)]
+    await startQuota()
+    const [, week] = shownIn(footer())
+    expect(text(week)).toStartWith(` ${off} (`)
+    expect(week.props.style.fg).toBe(colour)
+    app.commands[0].run()
+    await settled()
+    expect(text(app.dialog!())).toContain(`░ ${off}`.slice(1))
+    app.closeDialog()
+    stop?.()
+  }
+})
+
+test("percentages are shown whole", async () => {
+  limits = [limit(1_000, 12.9), limit(20_000, 30.5, 84 * HOUR)]
+  await startQuota()
+  expect(footerText()).toBe("GLM 5h 12% (5h) · wk 30% -20% (3d12h)")
+})
+
+test("a week whose reset is past shows only its percentage", async () => {
+  limits = [limit(1_000, 1), limit(20_000, 30, -1)]
+  await startQuota()
+  expect(footerText()).toBe("GLM 5h 1% (5h) · wk 30%")
 })
 
 test("without a plan there is no footer, and /quota tells why", async () => {

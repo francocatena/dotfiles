@@ -60,24 +60,25 @@ expect_text 'shop  Opus  7d 9%' "$(short '"rate_limits":{"seven_day":{"used_perc
 week() { short "\"rate_limits\":{\"seven_day\":{\"used_percentage\":9,\"resets_at\":$1}}"; }
 in_minutes() { echo $(($(date +%s) + $1 * 60)); }
 for case in 3185:2d5h 2890:2d 1440:1d 1439:23h59m 240:4h 35:35m; do
-  expect_text "shop  Opus  7d 9% (${case#*:})" "$(week "$(in_minutes "${case%:*}")")" "${case#*:} until the week ends"
+  expect_match "shop  Opus  7d 9% -*% (${case#*:})" "$(week "$(in_minutes "${case%:*}")")" "${case#*:} until the week ends"
 done
 
-# The time left by how even the use is: 50% is even with 302400 seconds left.
-# Some seconds to spare, as they go by meanwhile
+# How far from an even use, which is 50% with 302400 seconds left, and its
+# colour, also of the time left. Some seconds to spare, as they go by meanwhile
 with_left() {
   resets=$(($(date +%s) + $2))
   raw "\"rate_limits\":{\"seven_day\":{\"used_percentage\":$1,\"resets_at\":$resets}}"
 }
-for case in "50:302400:$green:even" "10:302400:$green:behind" "50:302430:$yellow:just ahead" \
-  "50:388800:$yellow:a day ahead" "50:388830:$red:over a day ahead" "100:60:$yellow:all, just before the end" \
-  "0:604800:$green:none, as it starts"; do
-  IFS=: read -r used left colour name <<CASE
+for case in "50:302400:$green:0%" "43:235870:$green:-18%" "50:305400:$green:0%" "50:305450:$yellow:+1%" \
+  "50:390090:$yellow:+14%" "50:390130:$red:+15%" "100:60:$green:0%" "0:604800:$green:0%" "100:604800:$red:+100%" \
+  "0:60:$green:-100%"; do
+  IFS=: read -r used left colour off <<CASE
 $case
 CASE
-  expect_match "*$escape\[38;2;${colour}m(*)*" "$(with_left "$used" "$left")" "the time left: $name"
+  shown=$(with_left "$used" "$left")
+  expect_match "*$escape\[38;2;${colour}m$off$escape\[0m $escape\[38;2;${colour}m(*)*" "$shown" "$used% with $left seconds left is $off"
 done
-expect_match "*$escape\[38;2;${red}m90%*$escape\[38;2;${green}m(*" "$(with_left 90 60)" 'the percentage keeps its own colour'
+expect_match "*$escape\[38;2;${red}m90%*$escape\[38;2;${green}m-10%*" "$(with_left 90 60)" 'the percentage keeps its own colour'
 
 for resets in "$(in_minutes -1)" 0 null '"soon"'; do
   expect_text 'shop  Opus  7d 9%' "$(week "$resets")" "no time left for $resets"
@@ -126,8 +127,8 @@ echo "$@" >> "$HOME/curl"
 cat > "$HOME/curl-input"
 cat <<'JSON'
 {"success":true,"data":{"limits":[
-  {"type":"CREDIT_LIMIT","usage":900,"currentValue":270,"remaining":630,"percentage":30},
-  {"type":"CREDIT_LIMIT","usage":100,"currentValue":12,"remaining":88,"percentage":12,"nextResetTime":4102444800000},
+  {"type":"CREDIT_LIMIT","usage":900,"currentValue":270,"remaining":630,"percentage":30.5,"nextResetTime":4102444800000},
+  {"type":"CREDIT_LIMIT","usage":100,"currentValue":12,"remaining":88,"percentage":12.9,"nextResetTime":4102444800000},
   {"type":"OTHER","usage":1,"currentValue":1,"remaining":0,"percentage":99}]}}
 JSON
 SH
@@ -142,8 +143,8 @@ expect_text 'shop  Opus' "$(url=https://example.com zai)" 'another provider'
 expect_text '' "$(fetches)" 'which asks nothing'
 
 expect_text 'shop  Opus' "$(zai)" 'Z.ai, its usage not known yet'
-expect_soon '12 30 4102444800' 'which it fetches, the shorter window first' cut -d ' ' -f 3- "$cache"
-expect_match 'shop  Opus  Z.ai 5h 12% (*h*)  7d 30%' "$(zai)" 'Z.ai'
+expect_soon '12 30 4102444800 4102444800' 'which it fetches, the shorter window first' cut -d ' ' -f 3- "$cache"
+expect_match 'shop  Opus  Z.ai 5h 12% (*h*)  7d 30% +30% (*d*)' "$(zai)" 'Z.ai'
 expect_text 1 "$(fetches)" 'one fetch a minute'
 expect_text 'Authorization: test-key' "$(cat "$home/curl-input")" 'the key is sent'
 expect_text 0 "$(grep -c test-key "$home/curl")" 'but not as an argument, which anyone can see'
@@ -154,10 +155,18 @@ echo "$now $((now - 60)) 12 30 $((now + 240 * 60 - 5))" > "$cache"
 expect_text 'shop  Opus  Z.ai 5h 12% (4h)  7d 30%' "$(zai)" 'hours to the reset'
 echo "$now $((now - 60)) 12 30 $((now + 252 * 60 - 5))" > "$cache"
 expect_text 'shop  Opus  Z.ai 5h 12% (4h12m)  7d 30%' "$(zai)" 'hours and minutes'
+echo "$now $((now - 60)) 12 30 0 $((now + 302400))" > "$cache"
+expect_match 'shop  Opus  Z.ai 5h 12%  7d 30% -20% (3d1?h)' "$(zai)" 'its week, like any other'
+echo "$((now - 120)) $((now - 90)) 12 30 0 $((now + 302400))" > "$cache"
+expect_match 'shop  Opus  Z.ai 5h 12%  7d 30% -20% (3d1?h)' "$(zai)" 'while it is fetched again'
+expect_soon '12 30 4102444800 4102444800' 'which comes' cut -d ' ' -f 3- "$cache"
 echo "$now $((now - 60)) 12 30 0" > "$cache"
 expect_text 'shop  Opus  Z.ai 5h 12%  7d 30%' "$(zai)" 'an idle window'
 echo "$now $((now - 3700)) 12 30 0" > "$cache"
 expect_text 'shop  Opus' "$(zai)" 'usage over an hour old'
+echo "$now $((now - 60)) 12 30.5 0 $((now + 302400))" > "$cache"
+expect_text 'shop  Opus' "$(zai)" 'a cache with a decimal, from before'
+expect_soon '12 30 4102444800 4102444800' 'is fetched again' cut -d ' ' -f 3- "$cache"
 echo "$now junk" > "$cache"
 expect_text 'shop  Opus' "$(zai)" 'a broken cache'
 
