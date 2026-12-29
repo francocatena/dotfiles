@@ -1,45 +1,103 @@
 #!/bin/sh
-# This repository is public: no file in it, nor a commit about to be pushed, may
-# have the names of the companies and projects worked on. They are outside, in
-# ~/git/mate/private-names (or PRIVATE_NAMES), one per line; empty lines and
-# those that start with # do not count. Without that file, as anywhere but at
-# home, only the check itself is tested.
-#
-# It tells where a name is, not which one
+# Tests for hooks/private-names.sh and hooks/pre-push, with words of this
+# repository as if they were private names. And the check itself: no file here,
+# nor a commit not pushed yet, may have one of the real ones, where their list
+# is (~/git/mate/private-names)
 
-names=${PRIVATE_NAMES:-$HOME/git/mate/private-names}
+real=$HOME/git/mate/private-names
 
 # shellcheck source=test/helper.sh
 . "$(dirname "$0")/helper.sh"
 
-# list FILE: its names, for grep. An empty line would match everything
-list() { sed -e '/^#/d' -e '/^[[:space:]]*$/d' "$1" > "$home/list"; }
-places() { git grep -n -w -i -F -f "$home/list" "$@" | sed 's/^\([^:]*:\([^:]*:\)\{0,1\}[0-9]*\):.*/\1/'; }
+names=$home/names
+output=$home/output
 
-# The check
+# look ARGUMENTS...: the exit code, with what it says in $output
+look() { hooks/private-names.sh "$names" "$@" > "$output" 2>&1; echo $?; }
+# In parts, as otherwise this very file has it
+part=heard
+unheard=never-$part-of
+head=$(git rev-parse HEAD)
+short=$(git rev-parse --short HEAD)
 
-mkdir "$home/invented"
-printf 'fine\n~/git/Acme/site\n' > "$home/invented/one"
-printf 'acmes\nplacme\n' > "$home/invented/two"
-printf '# Companies\n\nacme\nsome-one\n' > "$home/invented-names"
-list "$home/invented-names"
-expect_text one:2 "$(cd "$home/invented" && places --no-index)" 'finds a name, as a whole word'
+# Looking for them
 
-# The repository
+printf '# ghostty\n\n%s\n' "$unheard" > "$names"
+expect_text 0 "$(look)" 'none, with a comment and an empty line'
+expect_text '' "$(cat "$output")" 'which says nothing'
+expect_text 0 "$(look HEAD)" 'none in a commit'
 
-if [ -r "$names" ]; then
-  list "$names"
-  expect_text yes "$([ -s "$home/list" ] && echo yes)" 'there are names to look for'
-  expect_text '' "$(places)" 'no private name in the files'
-  expect_text '' "$(git ls-files | grep -n -w -i -F -f "$home/list" | cut -d : -f 1)" 'nor in what they are called'
+printf 'some-name\nGHOSTTY\n' > "$names"
+expect_text 1 "$(look)" 'one in the files'
+expect_text 1 "$(grep -cx README.md "$output")" 'and where'
+expect_text 1 "$(look HEAD)" 'one in a commit'
+expect_text 1 "$(grep -cx HEAD:README.md "$output")" 'and where'
+expect_text 1 "$(echo 'a Ghostty' | look -)" 'one in a text'
+echo ghost > "$names"
+expect_text 0 "$(echo 'a Ghostty' | look -)" 'only whole words'
+echo a-b.c > "$names"
+expect_text 0 "$(echo a-bxc | look -)" 'the names are no patterns'
 
-  for commit in $(git rev-list '@{upstream}..HEAD' 2> /dev/null); do
-    short=$(git rev-parse --short "$commit")
-    expect_text '' "$(places "$commit")" "nor in the files of $short, not pushed yet"
-    expect_text '' "$(git log -1 --format=%B "$commit" | grep -n -w -i -F -f "$home/list" | cut -d : -f 1)" "nor in its message"
-  done
+echo flag-nav.sh > "$names"
+look > /dev/null
+expect_match '*the name of a file (git ls-files), line *' "$(cat "$output")" 'what a file is called'
+look HEAD > /dev/null
+expect_match "*$short, the name of a file*, line *" "$(cat "$output")" 'also in a commit'
+git log -1 --format=%s > "$names"
+look HEAD > /dev/null
+expect_match "*$short, its authors and message, line 2*" "$(cat "$output")" 'a message'
+git log -1 --format=%ae > "$names"
+look HEAD > /dev/null
+expect_match "*$short, its authors and message, line 1*" "$(cat "$output")" 'an author'
+
+echo a > "$names"; expect_text 2 "$(look no-such-commit)" 'no such commit'
+: > "$names"; expect_text 2 "$(look)" 'an empty list'
+rm "$names"; expect_text 2 "$(look)" 'no list'
+
+# Before a push, as git calls it: a line for each branch or tag. To a remote
+# nobody heard of, so that all is new
+
+list=$home/git/mate/private-names
+none=0000000000000000000000000000000000000000
+push() { printf '%s\n' "$@" | hooks/pre-push nowhere nowhere 2>&1; echo "exit $?"; }
+branch="refs/heads/one $head refs/heads/one $none"
+
+expect_text 'exit 0' "$(push "$branch")" 'without ~/git/mate, nothing to look for'
+mkdir -p "$home/git/mate"
+expect_match 'Not pushed: there is no list*exit 1' "$(push "$branch")" 'with it, but without the list'
+echo "$unheard" > "$list"
+expect_text 'exit 0' "$(push "$branch")" 'no names'
+echo ghostty > "$list"
+expect_match '*README.md*Not pushed: private names*exit 1' "$(push "$branch")" 'a name in the files'
+expect_match '*Not pushed*exit 1' "$(push "refs/heads/old $none refs/heads/old $head" "$branch")" 'in the second of two branches'
+expect_text 'exit 0' "$(push "(delete) $none refs/heads/old $head")" 'one deleted'
+echo acme > "$list"
+expect_match '*Not pushed: a private name in what a branch*exit 1' \
+  "$(push "refs/heads/acme-fix $head refs/heads/fix $none")" 'a name in the branch'
+expect_match '*Not pushed: cannot tell*exit 1' \
+  "$(push "refs/heads/one 1111111111111111111111111111111111111111 refs/heads/one $none")" 'a commit that is not there'
+: > "$list"
+expect_match '*Not pushed*exit 1' "$(push "$branch")" 'an empty list'
+
+# A tag, kept out of the repository
+echo acme > "$list"
+objects=$(cd "$(git rev-parse --git-path objects)" && pwd)
+mkdir "$home/objects"
+tag=$(printf 'object %s\ntype commit\ntag one\ntagger A <a@example.com> 1 +0000\n\nFor Acme\n' "$head" |
+  GIT_OBJECT_DIRECTORY=$home/objects GIT_ALTERNATE_OBJECT_DIRECTORIES=$objects git hash-object -t tag -w --stdin)
+expect_match '*Not pushed: a private name in the tag*exit 1' \
+  "$(export GIT_ALTERNATE_OBJECT_DIRECTORIES="$home/objects"; push "refs/tags/one $tag refs/tags/one $none")" 'what a tag says'
+
+# This repository
+
+if [ -r "$real" ]; then
+  expect_text '' "$(hooks/private-names.sh "$real" 2>&1)" 'no private name in the files'
+
+  # shellcheck disable=SC2046 # one word each
+  set -- $(git rev-list '@{upstream}..HEAD' 2> /dev/null)
+  [ "$#" -eq 0 ] || expect_text '' "$(hooks/private-names.sh "$real" "$@" 2>&1)" 'nor in the commits not pushed yet'
 else
-  echo "no list of names in $names: the repository is not checked"
+  echo "no list of names in $real: the repository is not checked"
 fi
 
 report

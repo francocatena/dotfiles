@@ -83,6 +83,18 @@ expect_match '*already linked*already included*' "$output" 'installed twice'
 expect_match '*found ~/.oh-my-zsh*already using zsh*' "$output" 'nothing to install'
 expect_text 1 "$(grep -c '^Include' "$home/.ssh/config")" 'ssh included once'
 
+# What git runs before a push
+
+hook=$copy/.git/hooks/pre-push
+hooked() { [ -L "$hook" ] && [ "$copy/hooks/pre-push" -ef "$hook" ] && echo yes; }
+expect_text yes "$(hooked)" 'the push check is linked'
+expect_match '*Push check*already linked*' "$output" 'once'
+rm "$hook"; echo mine > "$hook"
+expect_match '*overwrite */.git/hooks/pre-push?*skipped*' "$(dotfiles 'n\n' install)" 'one of yours is asked for'
+expect_text mine "$(cat "$hook")" 'and stays'
+dotfiles 'y\n' install > /dev/null
+expect_text yes "$(hooked)" 'or is replaced'
+
 # Files of yours in the way
 
 mine() {

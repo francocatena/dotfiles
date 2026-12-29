@@ -1,0 +1,40 @@
+#!/bin/sh
+# Git runs this before each push of this repository, which is public, and
+# pushes nothing if it fails: no commit may go out with a private name. The
+# dotfiles script links it into .git/hooks. Tested by test/private-names.sh.
+#
+# The names are in ~/git/mate/private-names. A machine without ~/git/mate has
+# none to look for; one with it but without the list is missing it.
+
+mate=$HOME/git/mate
+list=$mate/private-names
+
+refuse() { echo "Not pushed: $1" >&2; exit 1; }
+
+[ -e "$mate" ] || exit 0
+[ -r "$list" ] || refuse "there is no list of private names in $list"
+
+look=$(git rev-parse --show-toplevel)/hooks/private-names.sh
+[ -x "$look" ] || refuse "there is no $look"
+
+# clean ARGUMENTS...: whether there are no names there. It tells where they are
+clean() { "$look" "$list" "$@" >&2; }
+
+# A line for each branch or tag, by its name here and there
+while read -r here new there _; do
+  echo "$here $there" | clean - || refuse 'a private name in what a branch or tag is called'
+
+  # Only zeros: it is deleted there
+  [ -n "$(printf '%s' "$new" | tr -d 0)" ] || continue
+
+  # What a tag says is not in its commit
+  if [ "$(git cat-file -t "$new")" = tag ]; then
+    git cat-file tag "$new" | clean - || refuse "a private name in the tag $here"
+  fi
+
+  # All that the remote does not have, as far as is known here
+  commits=$(git rev-list "$new" --not --remotes="$1") || refuse "cannot tell what is new in $here"
+
+  # shellcheck disable=SC2086 # one word each
+  [ -z "$commits" ] || clean $commits || refuse 'private names there, or no way to look for them'
+done

@@ -207,6 +207,35 @@ link_files() {
   [ "$identical" -gt 0 ] && note "$identical already linked"
 }
 
+# What git runs before a push of this repository: see hooks/pre-push
+link_hook() {
+  section 'Push check'
+
+  hook=.git/hooks/pre-push
+  [ -d .git ] || { note 'not a clone, so nothing to push'; return; }
+
+  if [ hooks/pre-push -ef "$hook" ]; then
+    note 'already linked'
+    return
+  fi
+
+  if [ -e "$hook" ] || [ -L "$hook" ]; then
+    ask "overwrite $PWD/$hook? [yNq]"
+    case $answer in
+      y) rm -f "$hook" ;;
+      q) finish 'Stopped' ;;
+      *) status "$yellow" skipped "$hook"; return ;;
+    esac
+  fi
+
+  if mkdir -p .git/hooks && ln -s ../../hooks/pre-push "$hook"; then
+    status "$green" linked "$hook"
+  else
+    status "$red" failed "$hook"
+    errors=$((errors + 1))
+  fi
+}
+
 # ssh reads only ~/.ssh/config, which keeps the per-host parts: have it pull in
 # the linked general options, at the top so they come before any Host line
 include_ssh_config() {
@@ -295,6 +324,7 @@ case ${1:-} in
     switch_to_zsh
     pull_submodules
     link_files
+    link_hook
     include_ssh_config
     finish 'Installed, open a new terminal to see the effects'
     ;;
@@ -304,6 +334,7 @@ case ${1:-} in
     pull_submodules
     update_submodules
     link_files
+    link_hook
     include_ssh_config
     finish 'Up to date'
     ;;
