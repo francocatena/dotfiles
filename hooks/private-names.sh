@@ -14,8 +14,8 @@
 
 [ -r "${1:-}" ] || { echo "cannot read the list of names: ${1:-none given}" >&2; exit 2; }
 
-names=$(mktemp) && text=$(mktemp) || exit 2
-trap 'rm -f "$names" "$text"' EXIT
+names=$(mktemp) && text=$(mktemp) && places=$(mktemp) || exit 2
+trap 'rm -f "$names" "$text" "$places"' EXIT
 
 # An empty line would match everything
 sed -e '/^#/d' -e '/^[[:space:]]*$/d' "$1" > "$names"
@@ -24,44 +24,59 @@ shift
 
 found=0
 
-# told CODE: go on by the exit code of a grep, with where it found names in $text
+# told CODE: go on by the exit code of a grep, with where it found names in $places
 told() {
   case $1 in
-    0) cat "$text"; found=1 ;;
+    0) cat "$places"; found=1 ;;
     1) ;;
     *) echo 'the search failed' >&2; exit 2 ;;
   esac
 }
 
-# search TEXT_NAME: names in the text on stdin, by line
+# search WHAT: names in $text, by line. Never at the end of a pipe: what it
+# found would be lost there
 search() {
-  cat > "$text"
-  lines=$(grep -n -w -i -F -f "$names" "$text")
+  grep -n -w -i -F -f "$names" "$text" > "$places"
   code=$?
-  printf '%s\n' "$lines" | sed "s/^\\([0-9]*\\):.*/$1, line \\1/" > "$text"
+  # Not the line itself, which has the name
+  lines=$(sed "s/^\\([0-9]*\\):.*/$1, line \\1/" "$places")
+  printf '%s\n' "$lines" > "$places"
   told "$code"
 }
 
+# search_files WHAT COMMAND...: names in what files are called and in where
+# symbolic links point to, which git grep leaves out. The command lists them
+# with their mode and object, with -z as otherwise git escapes some
+search_files() {
+  what=$1; shift
+  "$@" > "$places" || exit 2
+  files=$(tr '\n\0' ' \n' < "$places")
+
+  printf '%s\n' "$files" | cut -f 2- > "$text"
+  search "$what, the name of a file"
+
+  for link in $(printf '%s\n' "$files" | sed -n 's/^120000 \(blob \)\{0,1\}\([0-9a-f]*\).*/\2/p'); do
+    git cat-file blob "$link" > "$text" || exit 2
+    search "$what, where the symbolic link $link points to"
+  done
+}
+
 if [ "${1:-}" = - ]; then
+  cat > "$text"
   search 'the text'
   exit "$found"
 fi
 
-# Without -n and the line itself, which would have the name
-git grep -l -w -i -F -f "$names" "$@" > "$text"
+git grep -l -w -i -F -f "$names" "$@" > "$places"
 told $?
 
-if [ "$#" -eq 0 ]; then
-  files=$(git ls-files) || exit 2
-  printf '%s\n' "$files" | search 'the name of a file (git ls-files)'
-fi
+[ "$#" -gt 0 ] || search_files 'git ls-files' git ls-files -s -z
 
 for commit; do
   short=$(git rev-parse --short "$commit") || exit 2
-  files=$(git ls-tree -r --name-only "$commit") || exit 2
-  printf '%s\n' "$files" | search "$short, the name of a file (git ls-tree -r --name-only)"
-  message=$(git log -1 --format='%an %ae %cn %ce%n%B' "$commit") || exit 2
-  printf '%s\n' "$message" | search "$short, its authors and message"
+  search_files "$short" git ls-tree -r -z "$commit"
+  git log -1 --format='%an %ae %cn %ce%n%B' "$commit" > "$text" || exit 2
+  search "$short, its authors and message"
 done
 
 exit "$found"

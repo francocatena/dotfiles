@@ -86,14 +86,18 @@ expect_text 1 "$(grep -c '^Include' "$home/.ssh/config")" 'ssh included once'
 # What git runs before a push
 
 hook=$copy/.git/hooks/pre-push
-hooked() { [ -L "$hook" ] && [ "$copy/hooks/pre-push" -ef "$hook" ] && echo yes; }
-expect_text yes "$(hooked)" 'the push check is linked'
-expect_match '*Push check*already linked*' "$output" 'once'
+hooked() { [ ! -L "$hook" ] && [ -x "$hook" ] && cmp -s "$copy/hooks/installed-pre-push" "$hook" && echo yes; }
+expect_text yes "$(hooked)" 'the push check is installed'
+expect_match '*Push check*already installed*' "$output" 'once'
 rm "$hook"; echo mine > "$hook"
 expect_match '*overwrite */.git/hooks/pre-push?*skipped*' "$(dotfiles 'n\n' install)" 'one of yours is asked for'
 expect_text mine "$(cat "$hook")" 'and stays'
 dotfiles 'y\n' install > /dev/null
 expect_text yes "$(hooked)" 'or is replaced'
+rm "$hook"; ln -s ../../hooks/pre-push "$hook"
+dotfiles 'y\n' install > /dev/null
+expect_text yes "$(hooked)" 'also a link'
+expect_match '#!/bin/sh*for each push*' "$(sed 's/before each/for each/' "$copy/hooks/pre-push")" 'without writing where it points to'
 
 # Files of yours in the way
 

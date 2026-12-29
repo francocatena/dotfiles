@@ -208,14 +208,14 @@ link_files() {
 }
 
 # What git runs before a push of this repository: see hooks/pre-push
-link_hook() {
+install_hook() {
   section 'Push check'
 
   hook=.git/hooks/pre-push
   [ -d .git ] || { note 'not a clone, so nothing to push'; return; }
 
-  if [ hooks/pre-push -ef "$hook" ]; then
-    note 'already linked'
+  if [ ! -L "$hook" ] && cmp -s hooks/installed-pre-push "$hook"; then
+    note 'already installed'
     return
   fi
 
@@ -228,8 +228,8 @@ link_hook() {
     esac
   fi
 
-  if mkdir -p .git/hooks && ln -s ../../hooks/pre-push "$hook"; then
-    status "$green" linked "$hook"
+  if mkdir -p .git/hooks && cp hooks/installed-pre-push "$hook" && chmod +x "$hook"; then
+    status "$green" installed "$hook"
   else
     status "$red" failed "$hook"
     errors=$((errors + 1))
@@ -324,7 +324,7 @@ case ${1:-} in
     switch_to_zsh
     pull_submodules
     link_files
-    link_hook
+    install_hook
     include_ssh_config
     finish 'Installed, open a new terminal to see the effects'
     ;;
@@ -334,7 +334,7 @@ case ${1:-} in
     pull_submodules
     update_submodules
     link_files
-    link_hook
+    install_hook
     include_ssh_config
     finish 'Up to date'
     ;;

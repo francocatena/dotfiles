@@ -18,7 +18,6 @@ look() { hooks/private-names.sh "$names" "$@" > "$output" 2>&1; echo $?; }
 part=heard
 unheard=never-$part-of
 head=$(git rev-parse HEAD)
-short=$(git rev-parse --short HEAD)
 
 # Looking for them
 
@@ -38,17 +37,49 @@ expect_text 0 "$(echo 'a Ghostty' | look -)" 'only whole words'
 echo a-b.c > "$names"
 expect_text 0 "$(echo a-bxc | look -)" 'the names are no patterns'
 
-echo flag-nav.sh > "$names"
-look > /dev/null
-expect_match '*the name of a file (git ls-files), line *' "$(cat "$output")" 'what a file is called'
-look HEAD > /dev/null
-expect_match "*$short, the name of a file*, line *" "$(cat "$output")" 'also in a commit'
-git log -1 --format=%s > "$names"
-look HEAD > /dev/null
-expect_match "*$short, its authors and message, line 2*" "$(cat "$output")" 'a message'
-git log -1 --format=%ae > "$names"
-look HEAD > /dev/null
-expect_match "*$short, its authors and message, line 1*" "$(cat "$output")" 'an author'
+# Commits of one file, in a repository outside this one that has its objects
+
+objects=$(cd "$(git rev-parse --git-path objects)" && pwd)
+mkdir "$home/objects"
+apart() {
+  GIT_OBJECT_DIRECTORY=$home/objects GIT_ALTERNATE_OBJECT_DIRECTORIES=$objects GIT_INDEX_FILE=$home/index "$@"
+}
+
+# commit MODE TEXT FILE MESSAGE AUTHOR: its name. Its file is also in the index
+commit() {
+  blob=$(printf '%s' "$2" | apart git hash-object -w --stdin)
+  tree=$(printf '%s blob %s\t%s\0' "$1" "$blob" "$3" | apart git mktree -z)
+  apart git read-tree "$tree"
+  echo "$4" | GIT_AUTHOR_NAME=$5 GIT_AUTHOR_EMAIL=a GIT_COMMITTER_NAME=a GIT_COMMITTER_EMAIL=a apart git commit-tree "$tree"
+}
+
+list=$home/git/mate/private-names
+none=0000000000000000000000000000000000000000
+mkdir -p "$home/git/mate"
+echo acme | tee "$names" > "$list"
+
+# only_in WHAT PLACE COMMIT: that a name only there is found, and not pushed
+only_in() {
+  expect_text 1 "$(apart look "$3")" "$1"
+  expect_match "*$2*" "$(cat "$output")" "$1, and where"
+  expect_match '*Not pushed: private names*exit 1' \
+    "$(echo "refs/heads/one $3 refs/heads/one $none" | apart hooks/pre-push nowhere nowhere 2>&1; echo "exit $?")" "$1, not pushed"
+}
+
+one=$(commit 100644 fine fine fine fine)
+expect_text 0 "$(apart look "$one")" 'a commit without'
+only_in 'a message' 'its authors and message, line 2' "$(commit 100644 fine fine 'For Acme' fine)"
+only_in 'an author' 'its authors and message, line 1' "$(commit 100644 fine fine fine Acme)"
+only_in 'a text' ':fine' "$(commit 100644 'For Acme' fine fine fine)"
+
+for file in acme.txt 'é acme' 'a"acme' 'a\acme' "$(printf 'a\nacme')" "$(printf 'a\tacme')"; do
+  only_in "the file $file" 'the name of a file' "$(commit 100644 fine "$file" fine fine)"
+  expect_text 1 "$(apart look)" "the file $file, not in a commit yet"
+done
+
+only_in 'where a link points to' 'where the symbolic link' "$(commit 120000 /x/acme/y fine fine fine)"
+expect_text 1 "$(apart look)" 'where a link points to, not in a commit yet'
+rm -r "$home/git"
 
 echo a > "$names"; expect_text 2 "$(look no-such-commit)" 'no such commit'
 : > "$names"; expect_text 2 "$(look)" 'an empty list'
@@ -57,8 +88,6 @@ rm "$names"; expect_text 2 "$(look)" 'no list'
 # Before a push, as git calls it: a line for each branch or tag. To a remote
 # nobody heard of, so that all is new
 
-list=$home/git/mate/private-names
-none=0000000000000000000000000000000000000000
 push() { printf '%s\n' "$@" | hooks/pre-push nowhere nowhere 2>&1; echo "exit $?"; }
 branch="refs/heads/one $head refs/heads/one $none"
 
@@ -81,12 +110,22 @@ expect_match '*Not pushed*exit 1' "$(push "$branch")" 'an empty list'
 
 # A tag, kept out of the repository
 echo acme > "$list"
-objects=$(cd "$(git rev-parse --git-path objects)" && pwd)
-mkdir "$home/objects"
 tag=$(printf 'object %s\ntype commit\ntag one\ntagger A <a@example.com> 1 +0000\n\nFor Acme\n' "$head" |
-  GIT_OBJECT_DIRECTORY=$home/objects GIT_ALTERNATE_OBJECT_DIRECTORIES=$objects git hash-object -t tag -w --stdin)
+  apart git hash-object -t tag -w --stdin)
 expect_match '*Not pushed: a private name in the tag*exit 1' \
-  "$(export GIT_ALTERNATE_OBJECT_DIRECTORIES="$home/objects"; push "refs/tags/one $tag refs/tags/one $none")" 'what a tag says'
+  "$(apart push "refs/tags/one $tag refs/tags/one $none")" 'what a tag says'
+
+# What is in .git/hooks, with a commit checked out from before all this
+
+mkdir -p "$home/old/hooks"
+old() { (cd "$home/old" && GIT_DIR=$root/.git GIT_WORK_TREE=$home/old "$root/hooks/installed-pre-push" a b < /dev/null 2>&1; echo "exit $?"); }
+expect_match 'Not pushed: there is no */hooks/pre-push *exit 1' "$(old)" 'without the hook'
+printf '#!/bin/sh\necho "called $*"\n' > "$home/old/hooks/pre-push"
+chmod +x "$home/old/hooks/pre-push"
+expect_match 'Not pushed: there is no */hooks/private-names.sh *exit 1' "$(old)" 'without what looks for them'
+cp hooks/private-names.sh "$home/old/hooks"
+expect_text 'called a b
+exit 0' "$(old)" 'with both'
 
 # This repository
 

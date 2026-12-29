@@ -1,0 +1,15 @@
+#!/bin/sh
+# The dotfiles script copies this one to .git/hooks/pre-push. It is not a link
+# to pre-push, as git pushes without asking when a link points nowhere, like
+# with a commit from before it checked out.
+
+hooks=$(git rev-parse --show-toplevel)/hooks
+
+for file in pre-push private-names.sh; do
+  if [ ! -x "$hooks/$file" ]; then
+    echo "Not pushed: there is no $hooks/$file to look for private names. Is an old commit checked out?" >&2
+    exit 1
+  fi
+done
+
+exec "$hooks/pre-push" "$@"
