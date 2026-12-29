@@ -9,3 +9,5 @@ Put each thing I may want to copy (a command, a commit subject, a URL, a message
 In every Phoenix app, use LiveView patching wherever possible: changes inside a page are patches, moving between LiveViews of one live_session is navigate, and a full request only where one is needed. handle_params loads only what the new address changed.
 
 After every push, watch its CI run until it ends, deploy included. If it fails, find the cause and fix it without waiting to be told.
+
+Run anything heavy (test suites, builds, browsers, measurements) with `nice -n 15`, and full test suites through `~/.dotfiles/bin/heavy`. Give containers a CPU and memory limit. Run one heavy thing at a time, and close test browsers, servers and containers as soon as you're done.
