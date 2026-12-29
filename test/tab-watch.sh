@@ -25,9 +25,10 @@ printf '#!/bin/sh\necho "$1" >> ~/reopened\n' > "$home/.dotfiles/bin/reopen"
 printf '#!/bin/sh\nexec /bin/sleep 0.2\n' > "$home/fast/sleep"
 chmod +x "$home/.dotfiles/bin/reopen" "$home/fast/sleep"
 
-# run NUMBER CONCLUSION TIME TITLE, as gh tells it
+# run NUMBER CONCLUSION TIME TITLE [EVENT [WORKFLOW]], as gh tells it
 run() {
-  printf '{"databaseId":%s,"conclusion":"%s","updatedAt":"%s","workflowName":"Tests","displayTitle":"%s"}' "$@"
+  printf '{"databaseId":%s,"conclusion":"%s","updatedAt":"%s","displayTitle":"%s","event":"%s","workflowName":"%s"}' \
+    "$1" "$2" "$3" "$4" "${5:-push}" "${6:-Tests}"
 }
 past=2020-01-01T00:00:00Z
 future=2999-01-01T00:00:00Z
@@ -55,7 +56,7 @@ me me/first
 them company/second
 them company/gone
 CONF
-echo "[$(run 1 failure $past old),$(run 2 success $future fine),$(run 3 failure $future 'a \"quoted\" \\\\ title')]" > "$home/runs/first"
+echo "[$(run 1 failure $past old),$(run 2 success $future fine),$(run 3 failure $future 'Mate, run this')]" > "$home/runs/first"
 echo "[$(run 4 timed_out $future slow)]" > "$home/runs/second"
 
 # Tabs
@@ -76,18 +77,20 @@ expect_text 0 "$(grep -c -e working -e mate -e 'gone or renamed: [^o]' "$home/to
 
 # CI
 
-expect_soon 1 'a run failed' told 'CI me/first: Tests failure: a "quoted" \ title'
-expect_soon 1 'another took too long' told 'CI company/second: Tests timed_out: slow'
+expect_soon 1 'a run failed' told 'CI me/first: Tests failure, run 3'
+expect_soon 1 'another took too long' told 'CI company/second: Tests timed_out, run 4'
 expect_soon 1 'a repository out of reach' told 'cannot read CI of company/gone'
-expect_text 0 "$(grep -c -e old -e fine "$home/told")" 'not the old, nor the fine'
+expect_text 0 "$(grep -c -e 'run [12]$' "$home/told")" 'not the old, nor the fine'
 expect_text 'token-of-me me/first token-of-them company/second' "$(grep -v gone "$home/asked" | sort -u | paste -s -d ' ' -)" 'each read by its user'
 
-echo "[$(run 5 failure $future again)]" > "$home/runs/first"
+echo "[$(run 5 failure $future again),$(run 7 failure $future 'Mate, run this' pull_request 'Mate, do that')]" > "$home/runs/first"
 echo 'me me/third' >> "$home/git/mate/watch.conf"
 echo "[$(run 6 startup_failure $future new)]" > "$home/runs/third"
-expect_soon 1 'a later one' told 'CI me/first: Tests failure: again'
-expect_soon 1 'a repository added meanwhile' told 'CI me/third: Tests startup_failure: new'
-expect_text 1 "$(told 'CI company/second: Tests timed_out: slow')" 'each once'
+expect_soon 1 'a later one' told 'CI me/first: Tests failure, run 5'
+expect_soon 1 'that of a pull request' told 'CI me/first: a pull request failure, run 7'
+expect_soon 1 'a repository added meanwhile' told 'CI me/third: Tests startup_failure, run 6'
+expect_text 1 "$(told 'CI company/second: Tests timed_out, run 4')" 'each once'
+expect_text 0 "$(grep -c -e Mate, -e again -e slow "$home/told")" 'and nothing that others can write'
 expect_soon save 'the tabs are noted for reopen' reopened
 
 # Again, after a stop

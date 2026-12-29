@@ -61,13 +61,17 @@ watch_tabs() {
   mv "$state/tabs.new" "$state/tabs"
 }
 
-# failures USER REPOSITORY: which of its last runs failed, each after its number
+# failures USER REPOSITORY: which of its last runs failed, by number. An agent
+# reads this, and anyone can open a pull request on a public repository: nothing
+# they write is told. Not the title, and for a pull request not the workflow's
+# name either, as it can bring a workflow of its own
 failures() {
   GH_TOKEN=$(gh auth token --user "$1") gh run list -R "$2" -L 6 \
-    --json databaseId,conclusion,workflowName,displayTitle,updatedAt --jq ".[]
+    --json databaseId,conclusion,event,workflowName,updatedAt --jq ".[]
       | select(.updatedAt > \"$since\")
       | select(.conclusion | IN(\"failure\", \"timed_out\", \"startup_failure\", \"action_required\"))
-      | \"\\(.databaseId)\\t\\(.workflowName) \\(.conclusion): \\(.displayTitle)\"" 2> /dev/null
+      | (if .event | startswith(\"pull_request\") then \"a pull request\" else .workflowName end) as \$name
+      | \"\\(.databaseId)\\t\\(\$name) \\(.conclusion)\"" 2> /dev/null
 }
 
 watch_ci() {
@@ -83,7 +87,7 @@ watch_ci() {
 
     if failures "$user" "$repository" > "$state/failures" < /dev/null; then
       while IFS=$tab read -r id line; do
-        [ -n "$id" ] && once "$id" "CI $repository: $line"
+        [ -n "$id" ] && once "$id" "CI $repository: $line, run $id"
       done < "$state/failures"
     else
       once "err $repository" "cannot read CI of $repository"
