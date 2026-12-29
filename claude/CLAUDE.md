@@ -5,3 +5,5 @@ Never apply or destroy infrastructure (`tofu apply`, `./apply.sh` without `-d`) 
 Never point tests or experiments at production or staging hosts, and never put secrets in commands or output.
 
 Put each thing I may want to copy (a command, a commit subject, a URL, a message to send) in a fenced code block of its own, with nothing else in it: a tmux shortcut offers me each block separately. Commands meant to run together share one block.
+
+In every Phoenix app, use LiveView patching wherever possible: changes inside a page are patches, moving between LiveViews of one live_session is navigate, and a full request only where one is needed. handle_params loads only what the new address changed.
