@@ -7,7 +7,8 @@
 #   heavy NAME COMMAND [ARGUMENTS...]
 #
 # NAME is who runs it, for the others to see. The command keeps its output and
-# exit code. HEAVY_SLOTS is how many run at once, 2 unless set.
+# exit code, and runs with nice, so that whoever is at the computer goes first.
+# HEAVY_SLOTS is how many run at once, 2 unless set.
 #
 # A slot is a lock on a file, so it is free again when its holder ends, however
 # it does. All have to use the same files: HEAVY_DIR is only for the tests.
@@ -48,7 +49,7 @@ while :; do
       echo "heavy: $name runs in slot $slot at $(date +%H:%M)" >&2
 
       # Without the lock: what it leaves running would keep the slot
-      "$@" 9>&-
+      nice -n 15 "$@" 9>&-
       code=$?
       rm -f "${dir:?}/${slot:?}.who"
       exit "$code"

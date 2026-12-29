@@ -29,6 +29,9 @@ said() { sed 's/[0-9][0-9]:[0-9][0-9]/TIME/g' "$home/$1.said"; }
 
 expect_text 'a b|c' "$(heavy one printf '%s|%s' 'a b' c 2> /dev/null)" 'the arguments, whole'
 expect_text in "$(echo in | heavy one cat 2> /dev/null)" 'its input'
+usual=$(($(ps -o ni= -p $$)))
+# shellcheck disable=SC2016 # the inner shell's own
+expect_text $((usual + 15 > 20 ? 20 : usual + 15)) "$(($(heavy one sh -c 'ps -o ni= -p $$' 2> /dev/null)))" 'gives way to the rest'
 heavy one sh -c 'exit 7' 2> /dev/null
 expect_text 7 $? 'its exit code'
 expect_text 'heavy: one runs in slot 1 at' "$(heavy one true 2>&1 | sed 's/ [0-9:]*$//')" 'says where it runs'
