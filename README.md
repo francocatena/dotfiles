@@ -23,6 +23,16 @@ $ ~/.dotfiles/dotfiles update
 
 Or just `dfu` once installed.
 
+## Commands
+
+In [bin](bin), each explained at its top:
+
+- `word`: look up an English word for the vocabulary list
+- `heavy`: queue full test suites, so that only a few run at once
+- `reopen`: bring back the tmux tabs and their Claude Code sessions after a restart
+- `tab-watch`, `tab-seen`, `tab-remote`: tell which tabs and CI runs need a look,
+  clear the mark of finished tabs, turn on Remote Control in idle ones
+
 ## Trust
 
 Vim runs nothing a project brings (its linters, `.projections.json`, formatter

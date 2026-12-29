@@ -1,0 +1,18 @@
+#!/bin/sh
+# Clear the mark of tmux tabs whose agent is done, as looking at them does. Any
+# other mark stays. Tested by test/tabs.sh.
+#
+#   tab-seen WINDOW...
+
+[ "$#" -gt 0 ] || { echo 'usage: tab-seen WINDOW...' >&2; exit 1; }
+
+for window; do
+  if [ "$(tmux show-options -wqv -t "$window" @agent 2> /dev/null)" = "done" ]; then
+    tmux set-option -w -u -t "$window" @agent
+    # So that an older status does not bring it back: see agent-attention.sh
+    tmux set-option -w -t "$window" @agent-since "$(date +%s)"
+    echo "$window: cleared"
+  else
+    echo "$window: not done"
+  fi
+done

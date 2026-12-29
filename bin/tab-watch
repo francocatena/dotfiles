@@ -1,0 +1,105 @@
+#!/bin/sh
+# Tell what needs a look, a line each, until stopped: tabs whose agent waits for
+# an answer or is done, tabs that went away, and CI runs that failed. The tabs
+# every 20 seconds, CI every 3 minutes. It also has reopen note the tabs, every
+# minute. Tested by test/tab-watch.sh.
+#
+# The repositories are in ~/git/mate/watch.conf (or TAB_WATCH_CONF), a line
+# each: a GitHub user that can read it, of those gh is logged in as, and the
+# repository. Empty lines and those that start with # do not count. It is read
+# again each time:
+#
+#   someone someone/project
+#   someone company/product
+#
+# What it told is noted in ~/.local/state/tab-watch, so that starting it again
+# neither repeats nor misses anything. The tab of Mate, which runs this, is left
+# out (@mate, see .tmux.conf).
+
+conf=${TAB_WATCH_CONF:-$HOME/git/mate/watch.conf}
+state=${XDG_STATE_HOME:-$HOME/.local/state}/tab-watch
+tab=$(printf '\t')
+
+for command in tmux gh; do
+  command -v "$command" > /dev/null 2>&1 || { echo "tab-watch: needs $command" >&2; exit 1; }
+done
+
+mkdir -p "$state" || exit 1
+touch "$state/told" "$state/tabs"
+
+utc() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+since=$(cat "$state/since" 2> /dev/null || utc)
+
+# once ID LINE: tell it, unless it was already
+once() {
+  grep -qxF -e "$1" "$state/told" && return
+  echo "$1" >> "$state/told"
+  printf '%s\n' "$2"
+}
+
+# The names in a list of tabs. Sorted again, as without the states the order may
+# be another
+names() { sed 's/=[^=]*$//' "$1" | LC_ALL=C sort; }
+
+watch_tabs() {
+  tmux list-windows -a -F '#{?#{P:#{@mate}},,#{window_name}=#{E:@state}}' 2> /dev/null |
+    grep . | LC_ALL=C sort > "$state/tabs.new"
+
+  if [ ! -s "$state/tabs.new" ]; then
+    echo 'tmux unreadable'
+    return
+  fi
+
+  # The first time there is nothing to compare with
+  if [ -s "$state/tabs" ]; then
+    LC_ALL=C comm -13 "$state/tabs" "$state/tabs.new" | grep -E '=(blocked|done)$' | sed 's/^/session /'
+
+    names "$state/tabs" > "$state/names"
+    names "$state/tabs.new" | LC_ALL=C comm -23 "$state/names" - | sed 's/^/window gone or renamed: /'
+  fi
+
+  mv "$state/tabs.new" "$state/tabs"
+}
+
+# failures USER REPOSITORY: which of its last runs failed, each after its number
+failures() {
+  GH_TOKEN=$(gh auth token --user "$1") gh run list -R "$2" -L 6 \
+    --json databaseId,conclusion,workflowName,displayTitle,updatedAt --jq ".[]
+      | select(.updatedAt > \"$since\")
+      | select(.conclusion | IN(\"failure\", \"timed_out\", \"startup_failure\", \"action_required\"))
+      | \"\\(.databaseId)\\t\\(.workflowName) \\(.conclusion): \\(.displayTitle)\"" 2> /dev/null
+}
+
+watch_ci() {
+  now=$(utc)
+
+  if [ ! -r "$conf" ]; then
+    once "no $conf" "cannot read $conf: no CI is watched"
+    return
+  fi
+
+  while read -r user repository _; do
+    case $user in ''|'#'*) continue ;; esac
+
+    if failures "$user" "$repository" > "$state/failures" < /dev/null; then
+      while IFS=$tab read -r id line; do
+        [ -n "$id" ] && once "$id" "CI $repository: $line"
+      done < "$state/failures"
+    else
+      once "err $repository" "cannot read CI of $repository"
+    fi
+  done < "$conf"
+
+  # For the next start
+  echo "$now" > "$state/since"
+}
+
+round=0
+
+while :; do
+  watch_tabs
+  [ $((round % 9)) -eq 0 ] && watch_ci
+  [ $((round % 3)) -eq 0 ] && ~/.dotfiles/bin/reopen save > /dev/null 2>&1
+  round=$((round + 1))
+  sleep 20
+done

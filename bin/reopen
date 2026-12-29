@@ -1,0 +1,133 @@
+#!/bin/sh
+# Bring back the tmux tabs and their Claude Code sessions after a restart.
+# Tested by test/reopen.sh.
+#
+#   reopen            open what the last tmux had and this one does not
+#   reopen list       only tell what it would open
+#   reopen one NAME   open only the tab called NAME
+#   reopen save       note the open tabs, which tab-watch does every minute
+#
+# Each tmux server has a file of its own, named after when it started, so a new
+# one never writes over what the last one had. The last five are kept, in
+# ~/git/mate/reopen/saved (or REOPEN_DIR).
+
+# The model they come back with
+model=claude-opus-5-6
+
+dir=${REOPEN_DIR:-$HOME/git/mate/reopen/saved}
+tab=$(printf '\t')
+
+for command in tmux jq; do
+  command -v "$command" > /dev/null 2>&1 || { echo "reopen: needs $command" >&2; exit 1; }
+done
+
+case ${1:-}:${2:-} in
+  :|list:|save:|one:?*) ;;
+  *) echo 'usage: reopen [list|save|one NAME]' >&2; exit 1 ;;
+esac
+
+server=$(tmux display-message -p '#{start_time}' 2> /dev/null)
+[ -n "$server" ] || { echo 'reopen: open tmux first' >&2; exit 1; }
+
+# The tabs with a session, a line each: name, folder and session. A session is
+# of the pane its process descends from
+open_now() {
+  {
+    ps -axo pid=,ppid= | awk '{ print "process\t" $1 "\t" $2 }'
+
+    # One by one, as one half written would hide those after it
+    for file in "$HOME"/.claude/sessions/*.json; do
+      jq -r 'select(.kind == "interactive")
+        | ["session", .pid, .cwd, .sessionId] | join("\t")' "$file" 2> /dev/null
+    done
+
+    tmux list-panes -a -F "pane$tab#{pane_pid}$tab#{window_name}"
+  } | awk -F '\t' '
+    $1 == "process" { parent[$2] = $3 }
+    $1 == "session" && $2 in parent { folder[$2] = $3; session[$2] = $4 }
+    $1 == "pane" {
+      for (process in session) {
+        up = process
+        while (up > 1 && up != $2) up = parent[up]
+        if (up == $2) { print $3 "\t" folder[process] "\t" session[process]; break }
+      }
+    }'
+}
+
+# Oldest first, as they are named after a time
+saved() {
+  for file in "$dir"/[0-9]*.tsv; do
+    [ -e "$file" ] && echo "$file"
+  done
+}
+
+if [ "${1:-}" = save ]; then
+  tabs=$(open_now)
+  [ -n "$tabs" ] || exit 0
+
+  mkdir -p "$dir" || exit 1
+  printf '%s\n' "$tabs" > "$dir/.new" && mv "$dir/.new" "$dir/$server.tsv"
+  saved | sort -r | tail -n +6 | while read -r old; do rm -f "${old:?}"; done
+  exit 0
+fi
+
+# A tab closed by mistake is in the file of this very server
+if [ "${1:-}" = one ]; then
+  last=$(saved | tail -n 1)
+else
+  last=$(saved | grep -vF "/$server.tsv" | tail -n 1)
+fi
+
+[ -n "$last" ] || { echo 'Nothing saved from an earlier tmux'; exit 0; }
+
+# As one word for the shell that gets it typed
+quoted() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
+
+# tmux expands formats in names and folders: double each #
+plain() { printf '%s' "$1" | sed 's/#/##/g'; }
+
+# open_tab NAME FOLDER SESSION
+open_tab() {
+  window=$(tmux new-window -d -P -F '#{window_id}' -n "$(plain "$1")" -c "$(plain "$2")")
+  tries=0
+
+  # Until the shell shows its prompt
+  while [ "$tries" -lt 10 ]; do
+    sleep 1
+    screen=$(tmux capture-pane -p -t "$window")
+    [ -n "$(printf '%s' "$screen" | tr -d '[:space:]')" ] && break
+    tries=$((tries + 1))
+  done
+
+  # In a folder with an .env, zsh asks whether to load it: no
+  case $screen in
+    *'Source it?'*) tmux send-keys -t "$window" n Enter; sleep 1 ;;
+  esac
+
+  tmux send-keys -t "$window" C-u
+  tmux send-keys -t "$window" -l "claude --resume $(quoted "$3") --model $model --remote-control $(quoted "$1")"
+  tmux send-keys -t "$window" Enter
+}
+
+running=$(open_now | cut -f 3)
+echo "From $(date -r "$last" '+%b %d %H:%M'):"
+
+# Read from 3, so that nothing within takes the lines
+while IFS=$tab read -r name folder session <&3; do
+  [ "${1:-}" = one ] && [ "$name" != "$2" ] && continue
+
+  if printf '%s\n' "$running" | grep -qxF -e "$session"; then
+    echo "  $name: already open"
+  elif [ ! -d "$folder" ]; then
+    echo "  $name: its folder is gone, $folder"
+  elif [ "${1:-}" = list ]; then
+    echo "  $name: $folder"
+  else
+    open_tab "$name" "$folder" "$session"
+    echo "  $name: opened"
+    # Not all at once
+    sleep 4
+  fi
+done 3< "$last"
+
+[ "${1:-}" = list ] || echo 'A long session may ask how to resume: choose "Resume from summary"'

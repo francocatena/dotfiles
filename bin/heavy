@@ -1,0 +1,67 @@
+#!/bin/sh
+# Run a heavy command (a full test suite, a browser run) once one of a few
+# shared slots is free, so that several sessions at work don't overload the
+# machine, nor what they share, such as a database's connections. Tested by
+# test/heavy.sh.
+#
+#   heavy NAME COMMAND [ARGUMENTS...]
+#
+# NAME is who runs it, for the others to see. The command keeps its output and
+# exit code. HEAVY_SLOTS is how many run at once, 2 unless set.
+#
+# A slot is a lock on a file, so it is free again when its holder ends, however
+# it does. All have to use the same files: HEAVY_DIR is only for the tests.
+
+slots=${HEAVY_SLOTS:-2}
+dir=${HEAVY_DIR:-$HOME/git/mate/heavy/slots}
+
+[ "$#" -ge 2 ] || { echo 'usage: heavy NAME COMMAND [ARGUMENTS...]' >&2; exit 64; }
+
+case $slots in
+  0*|*[!0-9]*) echo "heavy: HEAVY_SLOTS is not a number of slots: $slots" >&2; exit 64 ;;
+esac
+
+# Lock what is open as 9, or fail when another holds it. On macOS and on Linux:
+# both use flock(2)
+if command -v lockf > /dev/null 2>&1; then
+  lock() { lockf -s -t 0 9; }
+elif command -v flock > /dev/null 2>&1; then
+  lock() { flock -n 9; }
+else
+  echo 'heavy: needs lockf or flock' >&2
+  exit 1
+fi
+
+name=$1
+shift
+mkdir -p "$dir" || exit 1
+told=
+
+while :; do
+  slot=1
+
+  while [ "$slot" -le "$slots" ]; do
+    exec 9>> "$dir/$slot"
+
+    if lock; then
+      echo "$name since $(date +%H:%M)" > "$dir/$slot.who"
+      echo "heavy: $name runs in slot $slot at $(date +%H:%M)" >&2
+
+      # Without the lock: what it leaves running would keep the slot
+      "$@" 9>&-
+      code=$?
+      rm -f "${dir:?}/${slot:?}.who"
+      exit "$code"
+    fi
+
+    exec 9>&-
+    slot=$((slot + 1))
+  done
+
+  if [ -z "$told" ]; then
+    echo "heavy: $name waits; running: $(cat "$dir"/*.who 2> /dev/null | paste -s -d , -)" >&2
+    told=1
+  fi
+
+  sleep 5
+done

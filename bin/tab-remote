@@ -1,0 +1,57 @@
+#!/bin/sh
+# Turn on Remote Control in the Claude Code sessions of tmux tabs. Those at
+# work, waiting for you or with something typed are left alone. Tested by
+# test/tabs.sh.
+#
+#   tab-remote WINDOW...
+
+[ "$#" -gt 0 ] || { echo 'usage: tab-remote WINDOW...' >&2; exit 1; }
+
+active='/remote-control is active'
+escape=$(printf '\033')
+hard_space=$(printf '\302\240')
+
+# screen WINDOW LINES: with as many of those that scrolled away
+screen() { tmux capture-pane -p -J -S "-$2" -t "$1" 2> /dev/null; }
+
+# What is typed after the last prompt. Dim text is only a suggestion of Claude
+# Code's. Byte by byte, so that it works in any locale
+typed() {
+  tmux capture-pane -e -p -t "$1" | grep '❯' | tail -n 1 |
+    LC_ALL=C sed -e 's/.*❯//' -e "s/$escape\\[\\(0;\\)*2m.*//" \
+      -e "s/$escape\\[[0-9;]*m//g" -e "s/$hard_space//g" -e 's/ //g'
+}
+
+for window; do
+  # Asked about one that is not there, display-message answers for another
+  if ! tmux has-session -t "$window" 2> /dev/null; then
+    echo "$window: no such tab"
+    continue
+  fi
+
+  name=$(tmux display-message -p -t "$window" '#{window_name}')
+  state=$(tmux display-message -p -t "$window" '#{E:@state}')
+
+  if screen "$window" 200 | grep -qF "$active"; then
+    echo "$name: already on"
+  elif [ "$state" = working ] || [ "$state" = blocked ]; then
+    echo "$name: $state, left alone"
+  elif ! screen "$window" 0 | grep -q '❯'; then
+    echo "$name: no prompt, left alone"
+  elif [ -n "$(typed "$window")" ]; then
+    echo "$name: something typed, left alone"
+  else
+    tmux send-keys -t "$window" -l /remote-control
+    # Let it take that in before Enter
+    sleep 1
+    tmux send-keys -t "$window" Enter
+    sleep 6
+
+    if screen "$window" 40 | grep -qF "$active"; then
+      echo "$name: on"
+    else
+      echo "$name: check it"
+      screen "$window" 0 | grep -v '^ *$' | tail -n 8 | cut -c 1-160
+    fi
+  fi
+done
