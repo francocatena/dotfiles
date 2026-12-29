@@ -56,6 +56,33 @@ rm "$home/git"
 expect_text 'shop  Opus' "$(short '"output_style":{"name":"default"}')" 'the default style'
 expect_text 'shop  Opus · Concise' "$(short '"output_style":{"name":"Concise"}')" 'another style'
 expect_text 'shop  Opus  7d 9%' "$(short '"rate_limits":{"seven_day":{"used_percentage":9.7}}')" 'the weekly limit'
+
+week() { short "\"rate_limits\":{\"seven_day\":{\"used_percentage\":9,\"resets_at\":$1}}"; }
+in_minutes() { echo $(($(date +%s) + $1 * 60)); }
+for case in 3185:2d5h 2890:2d 1440:1d 1439:23h59m 240:4h 35:35m; do
+  expect_text "shop  Opus  7d 9% (${case#*:})" "$(week "$(in_minutes "${case%:*}")")" "${case#*:} until the week ends"
+done
+
+# The time left by how even the use is: 50% is even with 302400 seconds left.
+# Some seconds to spare, as they go by meanwhile
+with_left() {
+  resets=$(($(date +%s) + $2))
+  raw "\"rate_limits\":{\"seven_day\":{\"used_percentage\":$1,\"resets_at\":$resets}}"
+}
+for case in "50:302400:$green:even" "10:302400:$green:behind" "50:302430:$yellow:just ahead" \
+  "50:388800:$yellow:a day ahead" "50:388830:$red:over a day ahead" "100:60:$yellow:all, just before the end" \
+  "0:604800:$green:none, as it starts"; do
+  IFS=: read -r used left colour name <<CASE
+$case
+CASE
+  expect_match "*$escape\[38;2;${colour}m(*)*" "$(with_left "$used" "$left")" "the time left: $name"
+done
+expect_match "*$escape\[38;2;${red}m90%*$escape\[38;2;${green}m(*" "$(with_left 90 60)" 'the percentage keeps its own colour'
+
+for resets in "$(in_minutes -1)" 0 null '"soon"'; do
+  expect_text 'shop  Opus  7d 9%' "$(week "$resets")" "no time left for $resets"
+done
+
 expect_text 'shop  Opus  INSERT' "$(short '"vim":{"mode":"INSERT"}')" 'insert mode'
 expect_text 'shop  Opus  NORMAL' "$(short '"vim":{"mode":"NORMAL"}')" 'normal mode'
 expect_text 'shop  Opus  @reviewer' "$(short '"agent":{"name":"reviewer"}')" 'an agent'

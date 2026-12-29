@@ -15,11 +15,15 @@ reopen() { PATH="$home/fast:$PATH" in_tmux "$root/bin/reopen" "$@"; }
 # Notes its session, as Claude Code does, and what it was called with
 stub claude <<'SH'
 [ "$1" = --resume ] && id=$2 || id=$1
+config=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
+echo "$id $config" >> "$HOME/configurations"
 printf '%s|' "$@" >> "$HOME/called"
 echo >> "$HOME/called"
 jq -n --arg id "$id" --arg cwd "$PWD" --argjson pid $$ \
-  '{kind: "interactive", sessionId: $id, cwd: $cwd, pid: $pid}' > "$HOME/.claude/sessions/$$.json"
-while :; do sleep 600; done
+  '{kind: "interactive", sessionId: $id, cwd: $cwd, pid: $pid}' > "$config/sessions/$$.json"
+# Waits as jq, as macOS does not tell the environment of its own programs, sh
+# among them
+exec jq .
 SH
 
 # server: a new one. Its shells wait for commands, like yours
@@ -107,6 +111,29 @@ for time in 1000000001 1000000002 1000000003 1000000004; do touch "$home/saved/$
 reopen save
 expect_text 5 "$(find "$home/saved" -name '*.tsv' | grep -c .)" 'only five are kept'
 expect_text yes "$([ -e "$home/saved/$first.tsv" ] && [ -e "$home/saved/$second.tsv" ] && echo yes)" 'the last ones'
+
+# Another account, with a configuration folder of its own
+# whose notes are a link to those of ~/.claude
+
+second_account="$home/.claude-it's two"
+mkdir -p "$second_account" "$home/.claude-it's"
+ln -s ../.claude/sessions "$second_account/sessions"
+tmux_ new-window -d -n theirs -c "$home/plain"
+tmux_ send-keys -t ':{end}' "CLAUDE_CONFIG_DIR=\"$second_account\" claude s4" Enter
+expect_soon 1 'a session of another account' grep -c "^s4 $second_account\$" "$home/configurations"
+expect_soon 1 'noted in its folder' eval "cat \"$second_account\"/sessions/*.json | grep -c s4"
+reopen save
+expect_text "theirs$tab_$home/plain${tab_}s4$tab_$second_account" "$(saved "$second" | tail -n 1)" 'is saved with its folder'
+expect_text 3 "$(saved "$second" | head -n 1 | tr "$tab_" '\n' | grep -c .)" 'those of ~/.claude without one'
+tmux_ kill-window -t :theirs
+
+# With notes of its own too
+rm "$second_account/sessions" "$home/configurations"
+mkdir "$second_account/sessions"
+expect_match '*theirs: opened*' "$(reopen one theirs)" 'it opens'
+expect_soon "s4 $second_account" 'with its folder' cat "$home/configurations"
+reopen save
+expect_text "s4$tab_$second_account" "$(saved "$second" | tail -n 1 | cut -f 3-)" 'and is saved so again'
 
 # A folder with an .env: zsh asks, and gets a no
 tmux_ kill-window -a -t :1 2> /dev/null || tmux_ kill-window -a -t :0

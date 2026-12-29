@@ -1,12 +1,12 @@
 #!/bin/bash
 # Claude Code status line, in Solarized colours like tmux and Vim:
 #
-#   dotfiles › .tmux  ⎇ master +1 ~2 ?1 ↑1      Opus 5.5 · Concise  ━━━━━━━━━━ 15%  7d 9%
+#   dotfiles › .tmux  ⎇ master +1 ~2 ?1 ↑1      Opus 5.5 · Concise  ━━━━━━━━━━ 15%  7d 9% (2d5h)
 #   dotfiles › .tmux  ⎇ master +1 ~2 ?1 ↑1   glm-5.4[1m] · Concise  ━━━━━━━━━━ 15%  Z.ai 5h 12%  7d 30%
 #
 # Left the folder and git state, right the model, the context used and the
-# weekly limit used, or on Z.ai its 5-hour and weekly plan windows. Claude Code
-# sends the session as JSON on stdin.
+# weekly limit used with the time left until it resets, or on Z.ai its 5-hour
+# and weekly plan windows. Claude Code sends the session as JSON on stdin.
 
 # Character counts below must see ━ as one character, not three bytes
 export LC_ALL=en_US.UTF-8
@@ -17,9 +17,9 @@ input=$(cat)
 # render. The unit separator keeps empty fields apart, and spaces in a path
 # whole. Control characters go, that one included, as a folder's name can hold
 # them, and percentages have to be numbers: bash would run what it finds in them
-IFS=$'\37' read -r model current_dir project_dir output_style context_used weekly_used vim_mode agent session_id session_name transcript <<< "$(jq -r '
+IFS=$'\37' read -r model current_dir project_dir output_style context_used weekly_used weekly_resets vim_mode agent session_id session_name transcript <<< "$(jq -r '
   [.model.display_name, .workspace.current_dir, .workspace.project_dir, .output_style.name,
-   (.context_window.used_percentage, .rate_limits.seven_day.used_percentage 
+   (.context_window.used_percentage, .rate_limits.seven_day.used_percentage, .rate_limits.seven_day.resets_at
     | if type == "number" then floor else null end),
    .vim.mode, .agent.name,
    .session_id, .session_name, .transcript_path]
@@ -150,9 +150,45 @@ if [[ -n $context_used ]]; then
   right+="  $(bar "$context_used") $(level "$context_used")${context_used}%${reset}"
 fi
 
-# Weekly limit used
+# Minutes as 35m, 4h, 4h12m, 2d or 2d5h
+span() {
+  if (( $1 < 60 )); then printf '%sm' "$1"
+  elif (( $1 < 1440 && $1 % 60 == 0 )); then printf '%sh' "$(( $1 / 60 ))"
+  elif (( $1 < 1440 )); then printf '%sh%sm' "$(( $1 / 60 ))" "$(( $1 % 60 ))"
+  elif (( $1 % 1440 < 60 )); then printf '%sd' "$(( $1 / 1440 ))"
+  else printf '%sd%sh' "$(( $1 / 1440 ))" "$(( $1 % 1440 / 60 ))"
+  fi
+}
+
+# countdown TIME NOW COLOUR: the time left, in seconds since 1970. Nothing once past
+countdown() {
+  (( $1 > $2 )) && printf ' %s(%s)%s' "$3" "$(span $(( ($1 - $2 + 59) / 60 )))" "$reset"
+}
+
+# pace USED LEFT: colour for a percentage of the week used with so many seconds
+# left of it. Even use, the same share of both, is calm; ahead of it by up to a
+# day is a warning, and by more is alarming
+pace() {
+  local week=604800 day=86400
+  local ahead=$(( $1 * week / 100 - (week - $2) ))
+
+  if (( ahead > day )); then
+    printf '%s' "$red"
+  elif (( ahead > 0 )); then
+    printf '%s' "$yellow"
+  else
+    printf '%s' "$green"
+  fi
+}
+
+# Weekly limit used, and when it resets, as each account has its own week
 if [[ -n $weekly_used ]]; then
   right+="  ${base01}7d $(level "$weekly_used")${weekly_used}%${reset}"
+
+  if [[ -n $weekly_resets ]]; then
+    now=$(date +%s)
+    right+=$(countdown "$weekly_resets" "$now" "$(pace "$weekly_used" $(( weekly_resets - now )))")
+  fi
 fi
 
 # Z.ai plan usage, its 5-hour and weekly windows. Z.ai sends no limits with its
@@ -181,14 +217,6 @@ zai_refresh() {
   zai_store "$1" "$(date +%s)" "$five" "$week" "$resets"
 }
 
-# Minutes left, as 35m, 4h or 4h12m
-span() {
-  if (( $1 < 60 )); then printf '%sm' "$1"
-  elif (( $1 % 60 == 0 )); then printf '%sh' "$(( $1 / 60 ))"
-  else printf '%sh%sm' "$(( $1 / 60 ))" "$(( $1 % 60 ))"
-  fi
-}
-
 if [[ -z $weekly_used && $ANTHROPIC_BASE_URL == *://api.z.ai/* && -n $ZAI_API_KEY ]]; then
   zai_cache=$HOME/Library/Caches/claude/zai-quota
   [[ -d $HOME/Library ]] || zai_cache=${XDG_CACHE_HOME:-$HOME/.cache}/claude/zai-quota
@@ -207,14 +235,7 @@ if [[ -z $weekly_used && $ANTHROPIC_BASE_URL == *://api.z.ai/* && -n $ZAI_API_KE
 
   if [[ -n $five && -n $week ]] && (( now - fetched < 3600 )); then
     five=${five%.*} week=${week%.*}
-    countdown=''
-
-    if (( resets > now )); then
-      minutes=$(( (resets - now + 59) / 60 ))
-      countdown=" ${base01}($(span "$minutes"))${reset}"
-    fi
-
-    right+="  ${base01}Z.ai${reset} 5h $(level "$five")${five}%${reset}${countdown}  ${base01}7d $(level "$week")${week}%${reset}"
+    right+="  ${base01}Z.ai${reset} 5h $(level "$five")${five}%${reset}$(countdown "$resets" "$now" "$base01")  ${base01}7d $(level "$week")${week}%${reset}"
   fi
 fi
 

@@ -9,7 +9,7 @@
 #   agent-attention.sh interrupt  you stopped it
 #   agent-attention.sh settle SESSION
 #                                 correct the mark by the status Claude Code
-#                                 keeps in ~/.claude/sessions, for what no hook
+#                                 keeps in ~/.claude*/sessions, for what no hook
 #                                 tells: a permission given to a slow command,
 #                                 background work that ended, a turn started
 #                                 by a command of yours (!), a question you
@@ -111,7 +111,8 @@ block() {
 # given a moment to be noted. Nor does it for a block of a while ago: a session
 # that does not wait has nothing to answer
 session_status() {
-  cat ~/.claude/sessions/*.json 2>/dev/null |
+  # Another account has a folder of its own next to ~/.claude
+  cat ~/.claude*/sessions/*.json 2>/dev/null |
     jq -r --arg id "$1" --arg current "$current" --argjson since "$(option @agent-since | grep . || echo 0)" '
       select(.sessionId == $id)
       | select(if .status == "waiting" then now - $since >= 2

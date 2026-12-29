@@ -124,13 +124,19 @@ tmux_ select-window -t :2; sleep 0.3; expect background 'background work, seen'
 
 reset; prompt; session idle; event interrupt Interrupt; expect '' 'an interrupt'
 reset; prompt; ask; session idle; event interrupt Interrupt; expect '' 'an interrupt at a question'
-reset; prompt; session shell; event interrupt Interrupt; sleep 1.5; expect background 'an interrupt, a shell goes on'
+reset; prompt; session shell; event interrupt Interrupt
+expect_soon background 'an interrupt, a shell goes on' tmux_ display-message -p -t :2 '#{E:@state}'
 
 # Corrections by the session's status
 
 settle() { run settle s1; }
 
 reset; prompt; settle; expect working 'no status'
+mkdir -p "$home/.claude-two/sessions"
+session idle 1; mv "$home/.claude/sessions/1.json" "$home/.claude-two/sessions"
+settle; expect '' 'idle, in the folder of another account'
+rm -r "$home/.claude-two"
+reset; prompt
 session idle -60; settle; expect working 'a prompt not noted yet'
 session busy; settle; expect working 'busy'
 session idle 1; settle; expect '' 'idle, without a hook'
