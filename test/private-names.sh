@@ -77,8 +77,21 @@ for file in acme.txt 'é acme' 'a"acme' 'a\acme' "$(printf 'a\nacme')" "$(printf
   expect_text 1 "$(apart look)" "the file $file, not in a commit yet"
 done
 
+# Not valid as text, which a disk may refuse but git does not
+only_in 'a file with an odd byte' 'the name of a file' "$(commit 100644 fine "$(printf 'a\377 acme')" fine fine)"
+expect_text 1 "$(apart look)" 'a file with an odd byte, not in a commit yet'
+only_in 'a link to an odd byte' 'where the symbolic link' "$(commit 120000 "$(printf '/a\377/acme')" fine fine fine)"
+only_in 'a text with an odd byte' ':fine' "$(commit 100644 "$(printf 'a\377 acme')" fine fine fine)"
+only_in 'a message with an odd byte' 'its authors and message' "$(commit 100644 fine fine "$(printf 'a\377 acme')" fine 2> /dev/null)"
+
 only_in 'where a link points to' 'where the symbolic link' "$(commit 120000 /x/acme/y fine fine fine)"
 expect_text 1 "$(apart look)" 'where a link points to, not in a commit yet'
+
+for tool in tr cut sed; do
+  echo 'exit 1' | stub "$tool"
+  expect_text 2 "$(apart look "$one")" "without $tool it could not look"
+  rm "$home/stubs/$tool"
+done
 rm -r "$home/git"
 
 echo a > "$names"; expect_text 2 "$(look no-such-commit)" 'no such commit'

@@ -14,8 +14,8 @@
 
 [ -r "${1:-}" ] || { echo "cannot read the list of names: ${1:-none given}" >&2; exit 2; }
 
-names=$(mktemp) && text=$(mktemp) && places=$(mktemp) || exit 2
-trap 'rm -f "$names" "$text" "$places"' EXIT
+names=$(mktemp) && text=$(mktemp) && places=$(mktemp) && files=$(mktemp) || exit 2
+trap 'rm -f "$names" "$text" "$places" "$files"' EXIT
 
 # An empty line would match everything
 sed -e '/^#/d' -e '/^[[:space:]]*$/d' "$1" > "$names"
@@ -36,26 +36,34 @@ told() {
 # search WHAT: names in $text, by line. Never at the end of a pipe: what it
 # found would be lost there
 search() {
-  grep -n -w -i -F -f "$names" "$text" > "$places"
+  # Where a byte is not valid as text grep may miss names, so then it goes by bytes
+  if iconv -f UTF-8 -t UTF-8 "$text" > /dev/null 2>&1; then
+    grep -a -n -w -i -F -f "$names" "$text" > "$places"
+  else
+    LC_ALL=C grep -a -n -w -i -F -f "$names" "$text" > "$places"
+  fi
   code=$?
+
   # Not the line itself, which has the name
-  lines=$(sed "s/^\\([0-9]*\\):.*/$1, line \\1/" "$places")
+  lines=$(LC_ALL=C sed "s/^\\([0-9]*\\):.*/$1, line \\1/" "$places") || exit 2
   printf '%s\n' "$lines" > "$places"
   told "$code"
 }
 
 # search_files WHAT COMMAND...: names in what files are called and in where
 # symbolic links point to, which git grep leaves out. The command lists them
-# with their mode and object, with -z as otherwise git escapes some
+# with their mode and object, with -z as otherwise git escapes some. By bytes,
+# as tr stops at one that is not valid as text
 search_files() {
   what=$1; shift
   "$@" > "$places" || exit 2
-  files=$(tr '\n\0' ' \n' < "$places")
+  LC_ALL=C tr '\n\0' ' \n' < "$places" > "$files" || exit 2
+  links=$(LC_ALL=C sed -n 's/^120000 \(blob \)\{0,1\}\([0-9a-f]*\).*/\2/p' "$files") || exit 2
 
-  printf '%s\n' "$files" | cut -f 2- > "$text"
+  LC_ALL=C cut -f 2- "$files" > "$text" || exit 2
   search "$what, the name of a file"
 
-  for link in $(printf '%s\n' "$files" | sed -n 's/^120000 \(blob \)\{0,1\}\([0-9a-f]*\).*/\2/p'); do
+  for link in $links; do
     git cat-file blob "$link" > "$text" || exit 2
     search "$what, where the symbolic link $link points to"
   done
