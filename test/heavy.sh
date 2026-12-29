@@ -36,7 +36,7 @@ expect_text '' "$(find "$HEAVY_DIR" -name '*.who')" 'and leaves no name behind'
 
 heavy one 2> /dev/null; expect_text 64 $? 'no command'
 for slots in 0 -1 two 1.5; do
-  (export HEAVY_SLOTS="$slots"; heavy one true 2> /dev/null)
+  HEAVY_SLOTS=$slots "$root/bin/heavy" one true 2> /dev/null
   expect_text 64 $? "HEAVY_SLOTS=$slots"
 done
 
