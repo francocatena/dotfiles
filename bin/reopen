@@ -63,22 +63,32 @@ sessions() {
 
 # The tabs with a session, a line each: name, folder, session and, if it was
 # given one, its configuration folder. A session is of the pane its process
-# descends from
+# descends from. A Claude Code that has been running for a minute without noting
+# its session, as when it asks whether to trust a folder, is told as an error
 open_now() {
   {
-    ps -axo pid=,ppid= | awk '{ print "process\t" $1 "\t" $2 }'
+    ps -axo pid=,ppid=,etime=,comm= |
+      awk '{ print "process\t" $1 "\t" $2 "\t" ($3 !~ /^00:/ && $4 ~ /(^|\/)claude$/) }'
     sessions
     tmux list-panes -a -F "pane$tab#{pane_pid}$tab#{window_name}"
   } | awk -F '\t' '
-    $1 == "process" { parent[$2] = $3 }
+    $1 == "process" { parent[$2] = $3; if ($4) claudes[$2] }
     $1 == "session" && $2 in parent { folder[$2] = $3; session[$2] = $4; config[$2] = $5 }
+    function within(process, pane) {
+      while (process > 1 && process != pane) process = parent[process]
+      return process == pane
+    }
     $1 == "pane" {
       for (process in session) {
-        up = process
-        while (up > 1 && up != $2) up = parent[up]
-        if (up == $2) {
+        if (within(process, $2)) {
           print $3 "\t" folder[process] "\t" session[process] (config[process] ? "\t" config[process] : "")
-          break
+          next
+        }
+      }
+      for (process in claudes) {
+        if (within(process, $2)) {
+          print "reopen: " $3 ": its Claude has not noted a session, so it is not saved" > "/dev/stderr"
+          next
         }
       }
     }'

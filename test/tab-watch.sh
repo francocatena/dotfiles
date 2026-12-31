@@ -21,7 +21,7 @@ SH
 
 mkdir -p "$home/runs" "$home/.dotfiles/bin" "$home/fast" "$home/git/mate"
 # shellcheck disable=SC2016
-printf '#!/bin/sh\necho "$1" >> ~/reopened\n' > "$home/.dotfiles/bin/reopen"
+printf '#!/bin/sh\necho "$1" >> ~/reopened\necho "reopen: Shop: not saved" >&2\necho other >&2\n' > "$home/.dotfiles/bin/reopen"
 printf '#!/bin/sh\nexec /bin/sleep 0.2\n' > "$home/fast/sleep"
 chmod +x "$home/.dotfiles/bin/reopen" "$home/fast/sleep"
 
@@ -92,6 +92,7 @@ expect_soon 1 'a repository added meanwhile' told 'CI me/third: Tests startup_fa
 expect_text 1 "$(told 'CI company/second: Tests timed_out, run 4')" 'each once'
 expect_text 0 "$(grep -c -e Mate, -e again -e slow "$home/told")" 'and nothing that others can write'
 expect_soon save 'the tabs are noted for reopen' reopened
+expect_soon 1 'and those that cannot be are told, once' told 'reopen: Shop: not saved'
 
 # Again, after a stop
 

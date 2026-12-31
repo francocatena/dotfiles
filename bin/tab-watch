@@ -2,7 +2,7 @@
 # Tell what needs a look, a line each, until stopped: tabs whose agent waits for
 # an answer or is done, tabs that went away, and CI runs that failed. The tabs
 # every 20 seconds, CI every 3 minutes. It also has reopen note the tabs, every
-# minute. Tested by test/tab-watch.sh.
+# minute, and tells those it cannot. Tested by test/tab-watch.sh.
 #
 # The repositories are in ~/git/mate/watch.conf (or TAB_WATCH_CONF), a line
 # each: a GitHub user that can read it, of those gh is logged in as, and the
@@ -40,6 +40,11 @@ once() {
 # The names in a list of tabs. Sorted again, as without the states the order may
 # be another
 names() { sed 's/=[^=]*$//' "$1" | LC_ALL=C sort; }
+
+save_tabs() {
+  ~/.dotfiles/bin/reopen save 2>&1 > /dev/null | grep '^reopen: .* not saved$' |
+    while IFS= read -r line; do once "$line" "$line"; done
+}
 
 watch_tabs() {
   tmux list-windows -a -F '#{?#{P:#{@mate}},,#{window_name}=#{E:@state}}' 2> /dev/null |
@@ -103,7 +108,7 @@ round=0
 while :; do
   watch_tabs
   [ $((round % 9)) -eq 0 ] && watch_ci
-  [ $((round % 3)) -eq 0 ] && ~/.dotfiles/bin/reopen save > /dev/null 2>&1
+  [ $((round % 3)) -eq 0 ] && save_tabs
   round=$((round + 1))
   sleep 20
 done

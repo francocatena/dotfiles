@@ -143,6 +143,26 @@ expect_match '*shop: opened*' "$(reopen one shop)" 'a folder with an .env'
 expect_soon n 'is not loaded' cat "$home/answer"
 expect_soon 1 'and the session starts' grep -c s1 "$home/called"
 
+# A Claude Code that asks whether to trust the folder has noted no session yet
+
+stub ps <<'SH'
+case "$*" in
+  *etime*) /bin/ps "$@" | sed "s/ 00:\([0-9]\)/ $(cat "$HOME/age"):\1/" ;;
+  *) exec /bin/ps "$@" ;;
+esac
+SH
+mkdir "$home/asking"
+ln -s "$(command -v jq)" "$home/asking/claude"
+tmux_ set-option -g default-command "PS1='> ' exec sh"
+tmux_ new-window -d -n asks
+tmux_ send-keys -t :asks "'$home/asking/claude' ." Enter
+sleep 1
+echo 00 > "$home/age"
+expect_text '' "$(reopen save 2>&1)" 'a session that just starts'
+echo 05 > "$home/age"
+expect_text 'reopen: asks: its Claude has not noted a session, so it is not saved' "$(reopen save 2>&1)" 'one that cannot be saved is told'
+expect_text 0 "$(grep -c asks "$home/saved/$second.tsv")" 'and is not'
+
 reopen one > /dev/null 2>&1; expect_text 1 $? 'one of no name'
 reopen everything > /dev/null 2>&1; expect_text 1 $? 'an unknown word'
 
