@@ -56,8 +56,9 @@ alias zshconfig='vim ~/.zshrc'
 if [[ $(uname) == 'Linux' ]] ; then
   export EDITOR='vim'
 
-  alias ccopy='xsel -b'
-  alias cpaste='xsel -b -o'
+  # With what there is, down to the terminal's own over ssh
+  alias ccopy='clipcopy'
+  alias cpaste='clippaste'
 elif [[ $(uname) == 'Darwin' ]]; then
   export GPG_TTY=$(tty)
 

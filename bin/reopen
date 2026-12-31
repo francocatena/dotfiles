@@ -139,11 +139,6 @@ open_tab() {
     tries=$((tries + 1))
   done
 
-  # In a folder with an .env, zsh asks whether to load it: no
-  case $screen in
-    *'Source it?'*) tmux send-keys -t "$window" n Enter; sleep 1 ;;
-  esac
-
   tmux send-keys -t "$window" C-u
   [ -z "$4" ] || tmux send-keys -t "$window" -l "CLAUDE_CONFIG_DIR=$(quoted "$4") "
   tmux send-keys -t "$window" -l "claude --resume $(quoted "$3") --model $model --remote-control $(quoted "$1")"

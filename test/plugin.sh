@@ -19,6 +19,17 @@ stub gdircolors < /dev/null
 zsh_() { TERM=xterm-256color zsh -f -c "source ~/.zshrc; $1" 2>&1; }
 
 expect_text '' "$(zsh_ '')" 'loads without a word'
+
+# .zshrc, with what matters of oh-my-zsh stood in for
+
+mkdir "$home/.oh-my-zsh"
+cat > "$home/.oh-my-zsh/oh-my-zsh.sh" <<'ZSH'
+alias bubu='bu && bup' bu='bundle update'
+print -r -- $plugins > ~/plugins
+ZSH
+expect_text "bubu='brew update && brew upgrade'" "$(zsh -f -c "source $root/.zshrc; alias bubu" 2>&1)" 'bubu is for Homebrew'
+expect_text "$([ "$(uname)" = Linux ] && echo 1 || echo 0)" "$(grep -c -w ssh-agent "$home/plugins")" 'ssh-agent only on Linux'
+
 expect_text "$home/git/shop" "$(zsh_ 'c shop; pwd')" 'c'
 expect_text "$home/git" "$(zsh_ 'c; pwd')" 'c, without a project'
 

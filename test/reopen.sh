@@ -135,14 +135,6 @@ expect_soon "s4 $second_account" 'with its folder' cat "$home/configurations"
 reopen save
 expect_text "s4$tab_$second_account" "$(saved "$second" | tail -n 1 | cut -f 3-)" 'and is saved so again'
 
-# A folder with an .env: zsh asks, and gets a no
-tmux_ kill-window -a -t :1 2> /dev/null || tmux_ kill-window -a -t :0
-rm -f "$home"/.claude/sessions/*.json "$home/called"
-tmux_ set-option -g default-command "printf 'Source it? '; read -r answer; echo \"\$answer\" > '$home/answer'; PS1='> ' exec sh"
-expect_match '*shop: opened*' "$(reopen one shop)" 'a folder with an .env'
-expect_soon n 'is not loaded' cat "$home/answer"
-expect_soon 1 'and the session starts' grep -c s1 "$home/called"
-
 # A Claude Code that asks whether to trust the folder has noted no session yet
 
 stub ps <<'SH'
